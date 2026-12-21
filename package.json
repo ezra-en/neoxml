@@ -1,0 +1,25 @@
+{
+  "name": "neoxml-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun run tsc --noEmit",
+    "bench": "bun run bench/bench.ts",
+    "inspect": "bun run scripts/inspect.ts",
+    "harness": "bun run harness/server.ts",
+    "visual": "bun run harness/visual-test.ts",
+    "edit-test": "bun run harness/edit-test.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/pixelmatch": "^5.2.6",
+    "@types/pngjs": "^6.0.5",
+    "moveable": "^0.53.0",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.9.0"
+  }
+}

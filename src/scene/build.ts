@@ -1,0 +1,2506 @@
+/**
+ * OOXML (PresentationML) -> SceneGraph builder.
+ *
+ * Resolves slide -> layout -> master -> theme inheritance, color maps, fills,
+ * strokes, placeholder geometry/transform, text styles, tables, pictures,
+ * connectors and groups into the renderer-agnostic scene graph.
+ *
+ * All parsed XML parts (slides, layouts, masters, themes) are cached per
+ * SceneBuilder instance, and built scenes are cached per slide index.
+ */
+import type { Presentation } from "../model/presentation.ts";
+import type { OpcPackage, Relationship } from "../opc/package.ts";
+import {
+  type XmlElement,
+  attr,
+  attrNS,
+  childNamed,
+  childrenNamed,
+  parseXml,
+  textContent,
+} from "../xml/parse.ts";
+import { layoutText } from "../layout/text.ts";
+import type {
+  GradientStop,
+  ImageCrop,
+  Insets,
+  Paint,
+  RGBA,
+  SceneBackground,
+  SceneConnectorNode,
+  SceneGroupNode,
+  SceneImage,
+  SceneNode,
+  ScenePictureNode,
+  SceneShapeNode,
+  SceneTable,
+  SceneTableCell,
+  SceneTableNode,
+  SceneText,
+  SceneTransform,
+  SlideScene,
+  StrokeStyle,
+  TextAlign,
+  TextAnchor,
+  TextBullet,
+  TextMeasurer,
+  TextParagraph,
+  TextRun,
+} from "./types.ts";
+import {
+  BLACK,
+  type ColorContext,
+  DEFAULT_CLR_MAP,
+  DEFAULT_THEME_COLORS,
+  WHITE,
+  findColorElement,
+  resolveColorContainer,
+  resolveColorElement,
+  resolveSchemeColor,
+} from "./color.ts";
+
+const EMU_PER_PX = 9525;
+const PT_TO_PX = 96 / 72;
+const DEFAULT_INSET_X = 91440;
+const DEFAULT_INSET_Y = 45720;
+
+export interface SceneBuildOptions {
+  /** 1 = 96 dpi (1 px = 9525 EMU). All px values multiply by scale. Default 1. */
+  scale?: number;
+  /** When provided, SceneText.layout is populated via layoutText(). */
+  measurer?: TextMeasurer;
+}
+
+// ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+interface ThemeData {
+  colors: Record<string, RGBA>;
+  majorFont: string;
+  minorFont: string;
+  /** Children of a:fillStyleLst, in order (index 0 = fillRef idx 1). */
+  fillStyles: XmlElement[];
+  /** Children of a:lnStyleLst, in order (index 0 = lnRef idx 1). */
+  lineStyles: XmlElement[];
+  /** Children of a:bgFillStyleLst, in order (index 0 = bgRef idx 1001). */
+  bgFillStyles: XmlElement[];
+}
+
+const THEME_COLOR_KEYS = [
+  "dk1",
+  "lt1",
+  "dk2",
+  "lt2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+] as const;
+
+const DEFAULT_THEME: ThemeData = {
+  colors: { ...DEFAULT_THEME_COLORS },
+  majorFont: "Arial",
+  minorFont: "Arial",
+  fillStyles: [],
+  lineStyles: [],
+  bgFillStyles: [],
+};
+
+function elementChildren(el: XmlElement | undefined): XmlElement[] {
+  const out: XmlElement[] = [];
+  if (!el) return out;
+  for (const child of el.children) {
+    if (child.kind === "element") out.push(child);
+  }
+  return out;
+}
+
+function parseTheme(root: XmlElement): ThemeData {
+  const themeElements = childNamed(root, "themeElements");
+  const clrScheme = childNamed(themeElements, "clrScheme");
+  const colors: Record<string, RGBA> = {};
+  const emptyColorCtx: ColorContext = { colors: {}, clrMap: {} };
+  for (const key of THEME_COLOR_KEYS) {
+    const entry = childNamed(clrScheme, key);
+    const colorEl = findColorElement(entry);
+    const resolved = colorEl
+      ? resolveColorElement(colorEl, emptyColorCtx)
+      : undefined;
+    const fallback = DEFAULT_THEME_COLORS[key] ?? BLACK;
+    colors[key] = resolved ?? { ...fallback };
+  }
+
+  const fontScheme = childNamed(themeElements, "fontScheme");
+  const majorFontEl = childNamed(fontScheme, "majorFont");
+  const minorFontEl = childNamed(fontScheme, "minorFont");
+  const majorLatin = attr(childNamed(majorFontEl, "latin"), "typeface")?.trim();
+  const minorLatin = attr(childNamed(minorFontEl, "latin"), "typeface")?.trim();
+
+  const fmtScheme = childNamed(themeElements, "fmtScheme");
+  return {
+    colors,
+    majorFont: majorLatin ? majorLatin : "Arial",
+    minorFont: minorLatin ? minorLatin : "Arial",
+    fillStyles: elementChildren(childNamed(fmtScheme, "fillStyleLst")),
+    lineStyles: elementChildren(childNamed(fmtScheme, "lnStyleLst")),
+    bgFillStyles: elementChildren(childNamed(fmtScheme, "bgFillStyleLst")),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Part model (layout / master / slide placeholders)
+// ---------------------------------------------------------------------------
+
+interface RawXfrm {
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+  /** Degrees (already divided by 60000). */
+  rot: number;
+  flipH: boolean;
+  flipV: boolean;
+  chOffX: number;
+  chOffY: number;
+  chExtCx: number;
+  chExtCy: number;
+  hasOff: boolean;
+  hasExt: boolean;
+}
+
+interface PlaceholderSpec {
+  type?: string;
+  idx?: number;
+}
+
+interface SpLike {
+  spPr?: XmlElement;
+  style?: XmlElement;
+  txBody?: XmlElement;
+  /** Complete transform (off + ext present) only. */
+  xfrm?: RawXfrm;
+}
+
+interface PlaceholderInfo extends SpLike {
+  ph: PlaceholderSpec;
+}
+
+interface PartData {
+  part: string;
+  root: XmlElement;
+  placeholders: PlaceholderInfo[];
+  bg?: XmlElement;
+  /** Relationships of `part` (needed to resolve media on inherited shapes). */
+  relsById: Map<string, Relationship>;
+}
+
+interface LayoutData extends PartData {
+  masterPart?: string;
+}
+
+interface MasterData extends PartData {
+  clrMap: Record<string, string>;
+  titleStyle?: XmlElement;
+  bodyStyle?: XmlElement;
+  otherStyle?: XmlElement;
+  themePart?: string;
+}
+
+interface PresentationInfo {
+  defaultTextStyle?: XmlElement;
+  themePart?: string;
+}
+
+interface CoordCtx {
+  /** px per raw coordinate unit on X/Y. */
+  unitX: number;
+  unitY: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+interface SlideCtx {
+  index: number;
+  slidePart: string;
+  relsById: Map<string, Relationship>;
+  theme: ThemeData;
+  colorCtx: ColorContext;
+  master?: MasterData;
+  layout?: LayoutData;
+  defaultTextStyle?: XmlElement;
+  measurer?: TextMeasurer;
+  scale: number;
+  ppemu: number;
+  pkg: OpcPackage;
+  warnings: string[];
+  warningSet: Set<string>;
+}
+
+// ---------------------------------------------------------------------------
+// Small XML/number helpers
+// ---------------------------------------------------------------------------
+
+function numAttr(
+  el: XmlElement | undefined | null,
+  name: string,
+): number | undefined {
+  if (!el) return undefined;
+  const raw = attr(el, name);
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function parseOnOff(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  return value === "1" || value === "true" || value === "on";
+}
+
+function boolAttr(el: XmlElement | undefined | null, name: string): boolean {
+  return parseOnOff(attr(el, name));
+}
+
+function parseInteger(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? Math.trunc(n) : undefined;
+}
+
+function warn(ctx: SlideCtx, message: string): void {
+  const full = `slide ${ctx.index}: ${message}`;
+  if (ctx.warningSet.has(full)) return;
+  ctx.warningSet.add(full);
+  ctx.warnings.push(full);
+}
+
+function zeroTransform(): SceneTransform {
+  return {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    rotation: 0,
+    flipH: false,
+    flipV: false,
+  };
+}
+
+function parseXfrm(el: XmlElement | undefined): RawXfrm | undefined {
+  if (!el) return undefined;
+  const off = childNamed(el, "off");
+  const ext = childNamed(el, "ext");
+  const chOff = childNamed(el, "chOff");
+  const chExt = childNamed(el, "chExt");
+  return {
+    x: numAttr(off, "x") ?? 0,
+    y: numAttr(off, "y") ?? 0,
+    cx: numAttr(ext, "cx") ?? 0,
+    cy: numAttr(ext, "cy") ?? 0,
+    rot: (numAttr(el, "rot") ?? 0) / 60000,
+    flipH: boolAttr(el, "flipH"),
+    flipV: boolAttr(el, "flipV"),
+    chOffX: numAttr(chOff, "x") ?? 0,
+    chOffY: numAttr(chOff, "y") ?? 0,
+    chExtCx: numAttr(chExt, "cx") ?? 0,
+    chExtCy: numAttr(chExt, "cy") ?? 0,
+    hasOff: off !== undefined,
+    hasExt: ext !== undefined,
+  };
+}
+
+function completeXfrm(raw: RawXfrm | undefined): RawXfrm | undefined {
+  return raw && raw.hasOff && raw.hasExt ? raw : undefined;
+}
+
+function rawToSceneTransform(
+  raw: RawXfrm,
+  coord: CoordCtx,
+): SceneTransform {
+  return {
+    x: raw.x * coord.unitX + coord.offsetX,
+    y: raw.y * coord.unitY + coord.offsetY,
+    width: raw.cx * coord.unitX,
+    height: raw.cy * coord.unitY,
+    rotation: raw.rot,
+    flipH: raw.flipH,
+    flipV: raw.flipV,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Non-visual info + placeholders
+// ---------------------------------------------------------------------------
+
+interface NonVisual {
+  id: string;
+  name: string;
+  ph?: PlaceholderSpec;
+}
+
+function readPlaceholderSpec(
+  nv: XmlElement | undefined,
+): PlaceholderSpec | undefined {
+  const phEl = childNamed(childNamed(nv, "nvPr"), "ph");
+  if (!phEl) return undefined;
+  const spec: PlaceholderSpec = {};
+  const type = attr(phEl, "type");
+  if (type !== undefined) spec.type = type;
+  const idx = numAttr(phEl, "idx");
+  if (idx !== undefined) spec.idx = idx;
+  return spec;
+}
+
+function readNonVisual(el: XmlElement, nvLocal: string): NonVisual {
+  const nv = childNamed(el, nvLocal);
+  const cNvPr = childNamed(nv, "cNvPr");
+  const ph = readPlaceholderSpec(nv);
+  const info: NonVisual = {
+    id: attr(cNvPr, "id") ?? "",
+    name: attr(cNvPr, "name") ?? "",
+  };
+  if (ph) info.ph = ph;
+  return info;
+}
+
+const TITLE_TYPES = new Set(["title", "ctrTitle"]);
+const BODY_TYPES = new Set([
+  "body",
+  "subTitle",
+  "obj",
+  "tbl",
+  "pic",
+  "chart",
+  "dgm",
+  "media",
+  "clipArt",
+  "dt",
+  "ftr",
+  "sldNum",
+  "hdr",
+]);
+
+function isTitleLike(type: string | undefined): boolean {
+  return type !== undefined && TITLE_TYPES.has(type);
+}
+
+function isBodyLike(type: string | undefined): boolean {
+  return type === undefined || BODY_TYPES.has(type);
+}
+
+function matchPlaceholder(
+  list: readonly PlaceholderInfo[] | undefined,
+  ph: PlaceholderSpec | undefined,
+): PlaceholderInfo | undefined {
+  if (!list || list.length === 0 || !ph) return undefined;
+  const { type, idx } = ph;
+
+  if (idx !== undefined) {
+    let fallback: PlaceholderInfo | undefined;
+    for (const candidate of list) {
+      if (candidate.ph.idx !== idx) continue;
+      if (type !== undefined && candidate.ph.type === type) return candidate;
+      if (!fallback) fallback = candidate;
+    }
+    if (fallback) return fallback;
+  }
+
+  if (type !== undefined) {
+    for (const candidate of list) {
+      if (candidate.ph.type === type) return candidate;
+    }
+    if (isTitleLike(type)) {
+      for (const candidate of list) {
+        if (isTitleLike(candidate.ph.type)) return candidate;
+      }
+    } else if (isBodyLike(type)) {
+      for (const candidate of list) {
+        if (isBodyLike(candidate.ph.type)) return candidate;
+      }
+    }
+    return undefined;
+  }
+
+  for (const candidate of list) {
+    if (candidate.ph.type === undefined) return candidate;
+  }
+  for (const candidate of list) {
+    if (isBodyLike(candidate.ph.type)) return candidate;
+  }
+  return undefined;
+}
+
+interface PhChain {
+  layoutPh?: PlaceholderInfo;
+  masterPh?: PlaceholderInfo;
+}
+
+function resolvePhChain(
+  ph: PlaceholderSpec | undefined,
+  layout: LayoutData | undefined,
+  master: MasterData | undefined,
+): PhChain {
+  if (!ph) return {};
+  const layoutPh = layout
+    ? matchPlaceholder(layout.placeholders, ph)
+    : undefined;
+  const query: PlaceholderSpec = layoutPh
+    ? {
+        type: layoutPh.ph.type ?? ph.type,
+        idx: layoutPh.ph.idx ?? ph.idx,
+      }
+    : ph;
+  const masterPh = master
+    ? matchPlaceholder(master.placeholders, query)
+    : undefined;
+  const result: PhChain = {};
+  if (layoutPh) result.layoutPh = layoutPh;
+  if (masterPh) result.masterPh = masterPh;
+  return result;
+}
+
+function parsePartData(part: string, root: XmlElement): PartData {
+  const cSld = childNamed(root, "cSld");
+  const bg = childNamed(cSld, "bg");
+  const spTree = childNamed(cSld, "spTree");
+  const placeholders: PlaceholderInfo[] = [];
+  if (spTree) {
+    for (const child of spTree.children) {
+      if (child.kind !== "element" || child.local !== "sp") continue;
+      const nv = childNamed(child, "nvSpPr");
+      const phEl = childNamed(childNamed(nv, "nvPr"), "ph");
+      if (!phEl) continue;
+      const ph: PlaceholderSpec = {};
+      const type = attr(phEl, "type");
+      if (type !== undefined) ph.type = type;
+      const idx = numAttr(phEl, "idx");
+      if (idx !== undefined) ph.idx = idx;
+      const spPr = childNamed(child, "spPr");
+      const info: PlaceholderInfo = {
+        ph,
+        spPr,
+        style: childNamed(child, "style"),
+        txBody: childNamed(child, "txBody"),
+        xfrm: completeXfrm(parseXfrm(childNamed(spPr, "xfrm"))),
+      };
+      placeholders.push(info);
+    }
+  }
+  return { part, root, placeholders, bg, relsById: new Map() };
+}
+
+function makeSpLike(sp: XmlElement): SpLike {
+  const spPr = childNamed(sp, "spPr");
+  return {
+    spPr,
+    style: childNamed(sp, "style"),
+    txBody: childNamed(sp, "txBody"),
+    xfrm: completeXfrm(parseXfrm(childNamed(spPr, "xfrm"))),
+  };
+}
+
+function applyClrMapOverride(
+  clrMap: Record<string, string>,
+  root: XmlElement,
+): void {
+  const clrMapOvr = childNamed(root, "clrMapOvr");
+  if (!clrMapOvr) return;
+  const override = childNamed(clrMapOvr, "overrideClrMapping");
+  if (!override) return;
+  for (const [key, value] of Object.entries(override.attrs)) {
+    if (value !== "") clrMap[key] = value;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fill / gradient / stroke parsing
+// ---------------------------------------------------------------------------
+
+function parseGradientFill(
+  gradEl: XmlElement,
+  ctx: SlideCtx,
+  placeholderColor?: RGBA,
+  fallbackColor: RGBA = WHITE,
+): Paint {
+  const gsLst = childNamed(gradEl, "gsLst");
+  const stops: GradientStop[] = [];
+  for (const gs of childrenNamed(gsLst, "gs")) {
+    const colorEl = findColorElement(gs);
+    const color = resolveColorElement(colorEl, ctx.colorCtx, placeholderColor);
+    if (!color) continue;
+    let position = (numAttr(gs, "pos") ?? 0) / 100000;
+    if (!Number.isFinite(position)) position = 0;
+    position = Math.max(0, Math.min(1, position));
+    stops.push({ position, color });
+  }
+  if (stops.length === 0) {
+    return { type: "solid", color: { ...fallbackColor } };
+  }
+  stops.sort((a, b) => a.position - b.position);
+
+  let angle = 0;
+  const lin = childNamed(gradEl, "lin");
+  const path = childNamed(gradEl, "path");
+  if (lin) {
+    angle = (numAttr(lin, "ang") ?? 0) / 60000;
+  } else if (path) {
+    const fillToRect = childNamed(path, "fillToRect");
+    const pct = (name: string): number => {
+      const raw = attr(fillToRect, name);
+      if (raw === undefined) return 0.5;
+      const trimmed = raw.trim();
+      const parsed = trimmed.endsWith("%")
+        ? Number.parseFloat(trimmed)
+        : (Number.parseFloat(trimmed) / 100000) * 100;
+      return Number.isFinite(parsed) ? parsed / 100 : 0.5;
+    };
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+    const left = clamp01(pct("l"));
+    const top = clamp01(pct("t"));
+    const right = clamp01(pct("r"));
+    const bottom = clamp01(pct("b"));
+    // fillToRect describes the focus rectangle; l/t/r/b are insets from each
+    // edge, so the focus center is the midpoint of the remaining rect.
+    const cx = clamp01((left + (1 - right)) / 2);
+    const cy = clamp01((top + (1 - bottom)) / 2);
+    let maxDist = 0;
+    for (const [px, py] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ] as const) {
+      const d = Math.hypot(cx - px, cy - py);
+      if (d > maxDist) maxDist = d;
+    }
+    const radius = Math.max(0.0001, maxDist / (Math.SQRT2 / 2));
+    const pathType = attr(path, "path");
+    if (pathType && pathType !== "circle" && pathType !== "shape") {
+      warn(ctx, `unsupported gradient path "${pathType}" (approximated as radial)`);
+    }
+    return { type: "radialGradient", cx, cy, radius, stops };
+  }
+  return { type: "linearGradient", angle, stops };
+}
+
+function paintFromFillElement(
+  el: XmlElement | undefined,
+  ctx: SlideCtx,
+  placeholderColor: RGBA | undefined,
+  warnUnsupported: boolean,
+): Paint | undefined {
+  if (!el) return undefined;
+  switch (el.local) {
+    case "noFill":
+      return { type: "none" };
+    case "solidFill": {
+      const color = resolveColorContainer(el, ctx.colorCtx, placeholderColor);
+      return color ? { type: "solid", color } : { type: "none" };
+    }
+    case "gradFill":
+      return parseGradientFill(el, ctx, placeholderColor, WHITE);
+    case "pattFill": {
+      if (warnUnsupported) {
+        warn(ctx, 'unsupported fill "pattFill" (approximated as solid)');
+      }
+      const fg = resolveColorContainer(
+        childNamed(el, "fgClr"),
+        ctx.colorCtx,
+        placeholderColor,
+      );
+      return fg ? { type: "solid", color: fg } : { type: "none" };
+    }
+    case "blipFill": {
+      if (warnUnsupported) {
+        warn(ctx, 'unsupported fill "blipFill" on shape (using none)');
+      }
+      return { type: "none" };
+    }
+    default:
+      return undefined;
+  }
+}
+
+function paintFromFillChildren(
+  container: XmlElement | undefined,
+  ctx: SlideCtx,
+  placeholderColor: RGBA | undefined,
+  warnUnsupported: boolean,
+): Paint | undefined {
+  if (!container) return undefined;
+  for (const name of [
+    "noFill",
+    "solidFill",
+    "gradFill",
+    "pattFill",
+    "blipFill",
+  ]) {
+    const fillEl = childNamed(container, name);
+    if (fillEl) {
+      return paintFromFillElement(
+        fillEl,
+        ctx,
+        placeholderColor,
+        warnUnsupported,
+      );
+    }
+  }
+  return undefined;
+}
+
+function resolveFillRef(fillRef: XmlElement, ctx: SlideCtx): Paint | undefined {
+  const idx = numAttr(fillRef, "idx") ?? 0;
+  if (idx <= 0) return { type: "none" };
+  const styleEl = ctx.theme.fillStyles[idx - 1];
+  if (!styleEl) return { type: "none" };
+  const phColor = resolveColorContainer(fillRef, ctx.colorCtx);
+  return (
+    paintFromFillElement(styleEl, ctx, phColor, false) ?? { type: "none" }
+  );
+}
+
+function fillForChain(chain: readonly SpLike[], ctx: SlideCtx): Paint {
+  for (const entry of chain) {
+    if (entry.spPr) {
+      const explicit = paintFromFillChildren(
+        entry.spPr,
+        ctx,
+        undefined,
+        true,
+      );
+      if (explicit) return explicit;
+    }
+    if (entry.style) {
+      const fillRef = childNamed(entry.style, "fillRef");
+      if (fillRef) {
+        const paint = resolveFillRef(fillRef, ctx);
+        if (paint) return paint;
+      }
+    }
+  }
+  return { type: "none" };
+}
+
+function dashPattern(preset: string, width: number): number[] | undefined {
+  const w = width > 0 ? width : 1;
+  switch (preset) {
+    case "dot":
+      return [w, 3 * w];
+    case "dash":
+      return [4 * w, 3 * w];
+    case "lgDash":
+      return [8 * w, 3 * w];
+    case "dashDot":
+      return [4 * w, 3 * w, w, 3 * w];
+    case "lgDashDot":
+      return [8 * w, 3 * w, w, 3 * w];
+    case "lgDashDotDot":
+      return [8 * w, 3 * w, w, 3 * w, w, 3 * w];
+    case "sysDash":
+      return [3 * w, w];
+    case "sysDot":
+      return [w, w];
+    case "sysDashDot":
+      return [3 * w, w, w, w];
+    case "sysDashDotDot":
+      return [3 * w, w, w, w, w, w];
+    default:
+      return undefined;
+  }
+}
+
+function parseLineStyle(
+  ln: XmlElement,
+  ctx: SlideCtx,
+  placeholderColor?: RGBA,
+): StrokeStyle | undefined {
+  if (childNamed(ln, "noFill")) return undefined;
+
+  let paint: Paint;
+  const solidFill = childNamed(ln, "solidFill");
+  const gradFill = childNamed(ln, "gradFill");
+  const pattFill = childNamed(ln, "pattFill");
+  if (solidFill) {
+    const color = resolveColorContainer(ln, ctx.colorCtx, placeholderColor);
+    paint = color ? { type: "solid", color } : { type: "none" };
+  } else if (gradFill) {
+    paint = parseGradientFill(
+      gradFill,
+      ctx,
+      placeholderColor,
+      placeholderColor ?? BLACK,
+    );
+  } else if (pattFill) {
+    warn(ctx, 'unsupported fill "pattFill" on line (approximated as solid)');
+    const fg =
+      resolveColorContainer(
+        childNamed(pattFill, "fgClr"),
+        ctx.colorCtx,
+        placeholderColor,
+      ) ??
+      placeholderColor ??
+      BLACK;
+    paint = { type: "solid", color: { ...fg } };
+  } else {
+    paint = {
+      type: "solid",
+      color: placeholderColor ? { ...placeholderColor } : { ...BLACK },
+    };
+  }
+
+  if (paint.type === "none") return undefined;
+
+  const wEmu = numAttr(ln, "w") ?? EMU_PER_PX;
+  const width = Math.max(0, wEmu) * ctx.ppemu;
+  const dashPreset = attr(childNamed(ln, "prstDash"), "val");
+  const dash =
+    dashPreset && dashPreset !== "solid"
+      ? dashPattern(dashPreset, width)
+      : undefined;
+
+  let cap: StrokeStyle["cap"];
+  const capAttr = attr(ln, "cap");
+  if (capAttr === "rnd") cap = "round";
+  else if (capAttr === "sq") cap = "square";
+  else if (capAttr === "flat") cap = "butt";
+
+  let join: StrokeStyle["join"];
+  if (childNamed(ln, "round")) join = "round";
+  else if (childNamed(ln, "bevel")) join = "bevel";
+  else if (childNamed(ln, "miter")) join = "miter";
+
+  const stroke: StrokeStyle = { paint, width };
+  if (dash) stroke.dash = dash;
+  if (cap) stroke.cap = cap;
+  if (join) stroke.join = join;
+  return stroke;
+}
+
+function resolveLnRef(
+  lnRef: XmlElement,
+  ctx: SlideCtx,
+): StrokeStyle | undefined {
+  const idx = numAttr(lnRef, "idx") ?? 0;
+  if (idx <= 0) return undefined;
+  const styleEl = ctx.theme.lineStyles[idx - 1];
+  if (!styleEl || styleEl.local !== "ln") return undefined;
+  const phColor = resolveColorContainer(lnRef, ctx.colorCtx);
+  return parseLineStyle(styleEl, ctx, phColor);
+}
+
+interface StrokeResult {
+  stroke: StrokeStyle | undefined;
+  specified: boolean;
+}
+
+function strokeForChain(
+  chain: readonly SpLike[],
+  ctx: SlideCtx,
+): StrokeResult {
+  for (const entry of chain) {
+    if (entry.spPr) {
+      const ln = childNamed(entry.spPr, "ln");
+      if (ln) return { stroke: parseLineStyle(ln, ctx), specified: true };
+    }
+    if (entry.style) {
+      const lnRef = childNamed(entry.style, "lnRef");
+      if (lnRef) return { stroke: resolveLnRef(lnRef, ctx), specified: true };
+    }
+  }
+  return { stroke: undefined, specified: false };
+}
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+const KNOWN_GEOMETRIES = new Set([
+  "rect",
+  "roundRect",
+  "ellipse",
+  "straightConnector1",
+  "line",
+  "diamond",
+  "triangle",
+  "rtTriangle",
+  "parallelogram",
+  "trapezoid",
+  "pentagon",
+  "hexagon",
+  "heptagon",
+  "octagon",
+  "decagon",
+  "dodecagon",
+  "plus",
+  "rightArrow",
+  "leftArrow",
+  "upArrow",
+  "downArrow",
+  "leftRightArrow",
+  "upDownArrow",
+  "chevron",
+  "homePlate",
+  "star4",
+  "star5",
+  "star6",
+  "star7",
+  "star8",
+  "heart",
+  "cloud",
+  "can",
+  "cube",
+  "arc",
+  "chord",
+  "pie",
+  "wedgeRectCallout",
+  "wedgeRoundRectCallout",
+  "round1Rect",
+  "round2SameRect",
+  "round2DiagRect",
+  "snip1Rect",
+  "snip2SameRect",
+  "snip2DiagRect",
+  "snipRoundRect",
+  "plaque",
+  "tear",
+  "frame",
+  "halfFrame",
+  "corner",
+  "donut",
+  "noSmoking",
+  "blockArc",
+  "circularArrow",
+  "notchedRightArrow",
+  "stripedRightArrow",
+  "leftRightUpArrow",
+  "quadArrow",
+  "bentArrow",
+  "uturnArrow",
+  "curvedRightArrow",
+  "curvedLeftArrow",
+  "curvedUpArrow",
+  "curvedDownArrow",
+  "cloudCallout",
+  "ellipseCallout",
+  "callout1",
+  "callout2",
+  "callout3",
+  "accentCallout1",
+  "borderCallout1",
+  "leftBrace",
+  "rightBrace",
+  "leftBracket",
+  "rightBracket",
+  "mathPlus",
+  "mathMinus",
+  "mathMultiply",
+  "mathDivide",
+  "mathEqual",
+  "mathNotEqual",
+  "flowChartProcess",
+  "flowChartDecision",
+  "flowChartTerminator",
+  "flowChartAlternateProcess",
+  "bevel",
+  "foldedCorner",
+  "smileyFace",
+  "sun",
+  "moon",
+  "lightningBolt",
+]);
+
+interface GeometryInfo {
+  geometry: string;
+  adjustments?: number[];
+}
+
+function parseAdjustments(prstGeom: XmlElement): number[] | undefined {
+  const avLst = childNamed(prstGeom, "avLst");
+  if (!avLst) return undefined;
+  const out: number[] = [];
+  for (const gd of childrenNamed(avLst, "gd")) {
+    const fmla = attr(gd, "fmla");
+    if (!fmla) continue;
+    const trimmed = fmla.trim();
+    if (!trimmed.startsWith("val ")) continue;
+    const n = Number(trimmed.slice(4).trim());
+    if (Number.isFinite(n)) out.push(n / 100000);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function resolveGeometry(
+  chain: readonly SpLike[],
+  defaultGeometry: string,
+  ctx: SlideCtx,
+): GeometryInfo {
+  for (const entry of chain) {
+    if (!entry.spPr) continue;
+    const prstGeom = childNamed(entry.spPr, "prstGeom");
+    if (prstGeom) {
+      const name = attr(prstGeom, "prst") ?? defaultGeometry;
+      if (!KNOWN_GEOMETRIES.has(name)) {
+        warn(ctx, `unsupported geometry "${name}"`);
+      }
+      const adjustments = parseAdjustments(prstGeom);
+      return adjustments
+        ? { geometry: name, adjustments }
+        : { geometry: name };
+    }
+    if (childNamed(entry.spPr, "custGeom")) {
+      warn(ctx, 'unsupported geometry "custGeom"');
+      return { geometry: "rect" };
+    }
+  }
+  return { geometry: defaultGeometry };
+}
+
+function checkEffectLst(spPr: XmlElement | undefined, ctx: SlideCtx): void {
+  if (spPr && childNamed(spPr, "effectLst")) {
+    warn(ctx, "unsupported effectLst (ignored)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Text resolution
+// ---------------------------------------------------------------------------
+
+interface RunProps {
+  sz?: number;
+  fontTypeface?: string;
+  color?: RGBA;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+}
+
+function applyRunProps(
+  target: RunProps,
+  el: XmlElement | undefined,
+  ctx: SlideCtx,
+): void {
+  if (!el) return;
+
+  const sz = numAttr(el, "sz");
+  if (sz !== undefined) target.sz = sz;
+
+  const b = attr(el, "b");
+  if (b !== undefined) target.bold = parseOnOff(b);
+  const i = attr(el, "i");
+  if (i !== undefined) target.italic = parseOnOff(i);
+  const u = attr(el, "u");
+  if (u !== undefined) target.underline = u !== "none";
+  const strike = attr(el, "strike");
+  if (strike !== undefined) target.strike = strike !== "noStrike";
+
+  const solidFill = childNamed(el, "solidFill");
+  if (solidFill) {
+    const color = resolveColorContainer(el, ctx.colorCtx);
+    if (color) target.color = color;
+  }
+
+  const latin = childNamed(el, "latin");
+  if (latin) {
+    const tf = attr(latin, "typeface");
+    if (tf !== undefined && tf.trim() !== "") {
+      target.fontTypeface = tf.trim();
+    }
+  }
+}
+
+function resolveTypeface(typeface: string, theme: ThemeData): string {
+  const trimmed = typeface.trim();
+  if (trimmed.startsWith("+mj")) return theme.majorFont || "Arial";
+  if (trimmed.startsWith("+mn")) return theme.minorFont || "Arial";
+  return trimmed !== "" ? trimmed : theme.minorFont || "Arial";
+}
+
+function finalizeRun(
+  text: string,
+  props: RunProps,
+  ctx: SlideCtx,
+): TextRun {
+  const rawSz = props.sz ?? 1800;
+  let fontSize = (rawSz / 100) * PT_TO_PX * ctx.scale;
+  if (!Number.isFinite(fontSize) || fontSize < 0) {
+    fontSize = 18 * PT_TO_PX * ctx.scale;
+  }
+  const fontFamily = resolveTypeface(
+    props.fontTypeface ?? "+mn-lt",
+    ctx.theme,
+  );
+  const color = props.color ?? resolveSchemeColor("tx1", ctx.colorCtx);
+  return {
+    text,
+    fontSize,
+    fontFamily,
+    bold: props.bold ?? false,
+    italic: props.italic ?? false,
+    underline: props.underline ?? false,
+    strike: props.strike ?? false,
+    color,
+  };
+}
+
+function mapAlign(value: string): TextAlign | undefined {
+  switch (value) {
+    case "l":
+      return "left";
+    case "ctr":
+      return "center";
+    case "r":
+      return "right";
+    case "just":
+    case "dist":
+      return "justify";
+    default:
+      return undefined;
+  }
+}
+
+function mapAnchor(value: string | undefined): TextAnchor {
+  switch (value) {
+    case "ctr":
+      return "middle";
+    case "b":
+      return "bottom";
+    case "t":
+    case "just":
+    case "dist":
+    default:
+      return "top";
+  }
+}
+
+interface SpacingSpec {
+  kind: "pts" | "pct";
+  /** px when kind=pts, fraction of font size when kind=pct. */
+  value: number;
+}
+
+function firstNumberAttr(
+  elements: readonly XmlElement[],
+  name: string,
+): number | undefined {
+  for (const el of elements) {
+    const n = numAttr(el, name);
+    if (n !== undefined) return n;
+  }
+  return undefined;
+}
+
+function resolveSpacingSpec(
+  pPrList: readonly XmlElement[],
+  local: "spcBef" | "spcAft",
+  ctx: SlideCtx,
+): SpacingSpec | undefined {
+  for (const el of pPrList) {
+    const spc = childNamed(el, local);
+    if (!spc) continue;
+    const pts = childNamed(spc, "spcPts");
+    if (pts) {
+      const val = numAttr(pts, "val");
+      if (val !== undefined) {
+        return {
+          kind: "pts",
+          value: (val / 100) * PT_TO_PX * ctx.scale,
+        };
+      }
+    }
+    const pct = childNamed(spc, "spcPct");
+    if (pct) {
+      const val = numAttr(pct, "val");
+      if (val !== undefined) return { kind: "pct", value: val / 100000 };
+    }
+  }
+  return undefined;
+}
+
+function resolveBullet(
+  ctx: SlideCtx,
+  pPrList: readonly XmlElement[],
+): TextBullet | undefined {
+  for (const el of pPrList) {
+    if (childNamed(el, "buNone")) return undefined;
+
+    const buChar = childNamed(el, "buChar");
+    if (buChar) {
+      const bullet: Extract<TextBullet, { type: "char" }> = {
+        type: "char",
+        char: attr(buChar, "char") ?? "•",
+      };
+      const buClr = childNamed(el, "buClr");
+      if (buClr) {
+        const color = resolveColorContainer(buClr, ctx.colorCtx);
+        if (color) bullet.color = color;
+      }
+      const buFont = childNamed(el, "buFont");
+      if (buFont) {
+        const tf = attr(buFont, "typeface");
+        if (tf !== undefined && tf.trim() !== "") {
+          bullet.fontFamily = resolveTypeface(tf, ctx.theme);
+        }
+      }
+      return bullet;
+    }
+
+    const buAutoNum = childNamed(el, "buAutoNum");
+    if (buAutoNum) {
+      return {
+        type: "number",
+        format: attr(buAutoNum, "type") ?? "arabicPeriod",
+        startAt: parseInteger(attr(buAutoNum, "startAt")) ?? 1,
+      };
+    }
+
+    if (childNamed(el, "buBlip")) {
+      warn(ctx, 'unsupported bullet picture "buBlip" (ignored)');
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function buildParagraph(
+  ctx: SlideCtx,
+  pEl: XmlElement,
+  containers: readonly XmlElement[],
+): TextParagraph {
+  const ownPPr = childNamed(pEl, "pPr");
+
+  const rawLevel = numAttr(ownPPr, "lvl") ?? 0;
+  const level = Math.max(0, Math.min(8, Math.trunc(rawLevel)));
+  const lvlName = `lvl${level + 1}pPr`;
+
+  // Paragraph property resolution order: own pPr, then containers (most
+  // specific first), each with lvlNpPr before defPPr.
+  const pPrList: XmlElement[] = [];
+  if (ownPPr) pPrList.push(ownPPr);
+  for (const container of containers) {
+    const lvlEl = childNamed(container, lvlName);
+    if (lvlEl) pPrList.push(lvlEl);
+    const defPPr = childNamed(container, "defPPr");
+    if (defPPr) pPrList.push(defPPr);
+  }
+
+  let align: TextAlign = "left";
+  for (const el of pPrList) {
+    const a = attr(el, "algn");
+    if (a === undefined) continue;
+    const mapped = mapAlign(a);
+    if (mapped) {
+      align = mapped;
+      break;
+    }
+  }
+
+  const marginLeft = (firstNumberAttr(pPrList, "marL") ?? 0) * ctx.ppemu;
+  const indent = (firstNumberAttr(pPrList, "indent") ?? 0) * ctx.ppemu;
+
+  let lineSpacing: TextParagraph["lineSpacing"];
+  for (const el of pPrList) {
+    const lnSpc = childNamed(el, "lnSpc");
+    if (!lnSpc) continue;
+    const pct = childNamed(lnSpc, "spcPct");
+    if (pct) {
+      const val = numAttr(pct, "val");
+      if (val !== undefined) {
+        lineSpacing = { type: "percent", value: val / 100000 };
+        break;
+      }
+    }
+    const pts = childNamed(lnSpc, "spcPts");
+    if (pts) {
+      const val = numAttr(pts, "val");
+      if (val !== undefined) {
+        lineSpacing = {
+          type: "points",
+          value: (val / 100) * PT_TO_PX * ctx.scale,
+        };
+        break;
+      }
+    }
+  }
+  if (!lineSpacing) lineSpacing = { type: "percent", value: 1 };
+
+  const beforeSpec = resolveSpacingSpec(pPrList, "spcBef", ctx);
+  const afterSpec = resolveSpacingSpec(pPrList, "spcAft", ctx);
+  const bullet = resolveBullet(ctx, pPrList);
+
+  // Paragraph default run properties: apply from least specific container to
+  // most specific, then own pPr/a:defRPr. Each actual run's rPr applies last.
+  const baseProps: RunProps = {};
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const container = containers[i]!;
+    const defPPr = childNamed(container, "defPPr");
+    if (defPPr) {
+      applyRunProps(baseProps, childNamed(defPPr, "defRPr"), ctx);
+    }
+    const lvlEl = childNamed(container, lvlName);
+    if (lvlEl) {
+      applyRunProps(baseProps, childNamed(lvlEl, "defRPr"), ctx);
+    }
+  }
+  if (ownPPr) applyRunProps(baseProps, childNamed(ownPPr, "defRPr"), ctx);
+
+  const runs: TextRun[] = [];
+  let previousProps: RunProps = baseProps;
+  for (const node of pEl.children) {
+    if (node.kind !== "element") continue;
+    if (node.local === "r" || node.local === "fld") {
+      const rPr = childNamed(node, "rPr");
+      const tEl = childNamed(node, "t");
+      const text = tEl ? textContent(tEl) : "";
+      const props: RunProps = { ...baseProps };
+      applyRunProps(props, rPr, ctx);
+      runs.push(finalizeRun(text, props, ctx));
+      previousProps = props;
+    } else if (node.local === "br") {
+      const props: RunProps = {
+        ...(runs.length > 0 ? previousProps : baseProps),
+      };
+      applyRunProps(props, childNamed(node, "rPr"), ctx);
+      runs.push(finalizeRun("\n", props, ctx));
+      previousProps = props;
+    }
+  }
+  if (runs.length === 0) {
+    runs.push(finalizeRun("", baseProps, ctx));
+  }
+  // Empty paragraphs (including Google Slides' trailing "<a:t></a:t>"
+  // paragraph mark) take their line-box formatting from a:endParaRPr, not
+  // from inherited placeholder defaults. Without this, the blank line shifts
+  // vertical centering (slides 6-10 were ~4px low).
+  if (runs.every((run) => run.text.length === 0)) {
+    const endParaRPr = childNamed(pEl, "endParaRPr");
+    if (endParaRPr) {
+      const endProps: RunProps = { ...baseProps };
+      applyRunProps(endProps, endParaRPr, ctx);
+      runs.length = 0;
+      runs.push(finalizeRun("", endProps, ctx));
+    }
+  }
+
+  let maxFontSize = 0;
+  for (const run of runs) {
+    if (run.fontSize > maxFontSize) maxFontSize = run.fontSize;
+  }
+
+  const spaceBefore = beforeSpec
+    ? beforeSpec.kind === "pts"
+      ? beforeSpec.value
+      : beforeSpec.value * maxFontSize
+    : 0;
+  const spaceAfter = afterSpec
+    ? afterSpec.kind === "pts"
+      ? afterSpec.value
+      : afterSpec.value * maxFontSize
+    : 0;
+
+  const paragraph: TextParagraph = {
+    runs,
+    align,
+    level,
+    marginLeft,
+    indent,
+    lineSpacing,
+    spaceBefore,
+    spaceAfter,
+  };
+  if (bullet) paragraph.bullet = bullet;
+  return paragraph;
+}
+
+function buildParagraphs(
+  ctx: SlideCtx,
+  txBody: XmlElement,
+  containers: readonly XmlElement[],
+): TextParagraph[] {
+  const paragraphs: TextParagraph[] = [];
+  for (const pEl of childrenNamed(txBody, "p")) {
+    paragraphs.push(buildParagraph(ctx, pEl, containers));
+  }
+  return paragraphs;
+}
+
+interface ResolvedBodyProps {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  anchor: TextAnchor;
+  wrap: boolean;
+  fontScale: number;
+}
+
+function resolveFontScale(bodyPrs: readonly XmlElement[]): number {
+  for (const bodyPr of bodyPrs) {
+    const norm = childNamed(bodyPr, "normAutofit");
+    if (norm) {
+      const val = numAttr(norm, "fontScale");
+      if (val !== undefined && val > 0) return val / 100000;
+      return 1;
+    }
+    if (childNamed(bodyPr, "spAutoFit") || childNamed(bodyPr, "noAutofit")) {
+      return 1;
+    }
+  }
+  return 1;
+}
+
+function resolveBodyProps(
+  ctx: SlideCtx,
+  chain: readonly (XmlElement | undefined)[],
+): ResolvedBodyProps {
+  const list: XmlElement[] = [];
+  for (const el of chain) if (el) list.push(el);
+
+  const emu = (name: string, fallback: number): number => {
+    for (const bodyPr of list) {
+      const v = numAttr(bodyPr, name);
+      if (v !== undefined) return v;
+    }
+    return fallback;
+  };
+
+  let anchor: TextAnchor = "top";
+  for (const bodyPr of list) {
+    const a = attr(bodyPr, "anchor");
+    if (a !== undefined) {
+      anchor = mapAnchor(a);
+      break;
+    }
+  }
+
+  let wrap = true;
+  for (const bodyPr of list) {
+    const w = attr(bodyPr, "wrap");
+    if (w !== undefined) {
+      wrap = w !== "none";
+      break;
+    }
+  }
+
+  return {
+    left: emu("lIns", DEFAULT_INSET_X) * ctx.ppemu,
+    top: emu("tIns", DEFAULT_INSET_Y) * ctx.ppemu,
+    right: emu("rIns", DEFAULT_INSET_X) * ctx.ppemu,
+    bottom: emu("bIns", DEFAULT_INSET_Y) * ctx.ppemu,
+    anchor,
+    wrap,
+    fontScale: resolveFontScale(list),
+  };
+}
+
+function runLayout(
+  ctx: SlideCtx,
+  text: SceneText,
+  contentWidth: number,
+  contentHeight: number,
+  fontScale: number,
+): void {
+  if (!ctx.measurer) return;
+  if (
+    !Number.isFinite(contentWidth) ||
+    !Number.isFinite(contentHeight) ||
+    contentWidth <= 0 ||
+    contentHeight <= 0
+  ) {
+    return;
+  }
+  const fs =
+    Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  try {
+    text.layout = layoutText(
+      text.paragraphs,
+      contentWidth,
+      contentHeight,
+      ctx.measurer,
+      { wrap: text.wrap, anchor: text.anchor, fontScale: fs, clipLines: false },
+    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    warn(ctx, `text layout failed: ${detail}`);
+  }
+}
+
+interface ShapeTextSources {
+  layoutPh?: PlaceholderInfo;
+  masterPh?: PlaceholderInfo;
+  masterStyle?: XmlElement;
+}
+
+function buildShapeText(
+  ctx: SlideCtx,
+  txBody: XmlElement,
+  sources: ShapeTextSources,
+  width: number,
+  height: number,
+): SceneText {
+  const containers: XmlElement[] = [];
+  const ownLstStyle = childNamed(txBody, "lstStyle");
+  if (ownLstStyle) containers.push(ownLstStyle);
+  const layoutLstStyle = childNamed(sources.layoutPh?.txBody, "lstStyle");
+  if (layoutLstStyle) containers.push(layoutLstStyle);
+  const masterLstStyle = childNamed(sources.masterPh?.txBody, "lstStyle");
+  if (masterLstStyle) containers.push(masterLstStyle);
+  if (sources.masterStyle) containers.push(sources.masterStyle);
+  if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+
+  const paragraphs = buildParagraphs(ctx, txBody, containers);
+
+  const bodyPrChain = [
+    childNamed(txBody, "bodyPr"),
+    childNamed(sources.layoutPh?.txBody, "bodyPr"),
+    childNamed(sources.masterPh?.txBody, "bodyPr"),
+  ];
+  const body = resolveBodyProps(ctx, bodyPrChain);
+  const insets: Insets = {
+    left: body.left,
+    top: body.top,
+    right: body.right,
+    bottom: body.bottom,
+  };
+  const text: SceneText = {
+    paragraphs,
+    insets,
+    anchor: body.anchor,
+    wrap: body.wrap,
+  };
+  runLayout(
+    ctx,
+    text,
+    width - insets.left - insets.right,
+    height - insets.top - insets.bottom,
+    body.fontScale,
+  );
+  return text;
+}
+
+function buildCellText(
+  ctx: SlideCtx,
+  txBody: XmlElement,
+  tcPr: XmlElement | undefined,
+  rect: { width: number; height: number },
+): SceneText {
+  const emu = (name: string, fallback: number): number =>
+    (numAttr(tcPr, name) ?? fallback) * ctx.ppemu;
+  const insets: Insets = {
+    left: emu("marL", DEFAULT_INSET_X),
+    top: emu("marT", DEFAULT_INSET_Y),
+    right: emu("marR", DEFAULT_INSET_X),
+    bottom: emu("marB", DEFAULT_INSET_Y),
+  };
+  const anchor = mapAnchor(attr(tcPr, "anchor"));
+  const bodyPr = childNamed(txBody, "bodyPr");
+  const wrapAttr = attr(bodyPr, "wrap");
+  const wrap = wrapAttr === undefined ? true : wrapAttr !== "none";
+  const fontScale = bodyPr ? resolveFontScale([bodyPr]) : 1;
+
+  const containers: XmlElement[] = [];
+  const ownLstStyle = childNamed(txBody, "lstStyle");
+  if (ownLstStyle) containers.push(ownLstStyle);
+  if (ctx.master?.otherStyle) containers.push(ctx.master.otherStyle);
+  if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+
+  const paragraphs = buildParagraphs(ctx, txBody, containers);
+  const text: SceneText = { paragraphs, insets, anchor, wrap };
+  runLayout(
+    ctx,
+    text,
+    rect.width - insets.left - insets.right,
+    rect.height - insets.top - insets.bottom,
+    fontScale,
+  );
+  return text;
+}
+
+// ---------------------------------------------------------------------------
+// Background
+// ---------------------------------------------------------------------------
+
+function parseCrop(srcRect: XmlElement | undefined): ImageCrop | undefined {
+  if (!srcRect) return undefined;
+  const l = numAttr(srcRect, "l") ?? 0;
+  const t = numAttr(srcRect, "t") ?? 0;
+  const r = numAttr(srcRect, "r") ?? 0;
+  const b = numAttr(srcRect, "b") ?? 0;
+  if (l === 0 && t === 0 && r === 0 && b === 0) return undefined;
+  return {
+    left: l / 100000,
+    top: t / 100000,
+    right: r / 100000,
+    bottom: b / 100000,
+  };
+}
+
+/** Parse `<a:alphaModFix amt="..."/>` on a blip (units 1/100000, default 100%). */
+function parseImageAlpha(blip: XmlElement | undefined): number | undefined {
+  if (!blip) return undefined;
+  const mod = childNamed(blip, "alphaModFix");
+  if (!mod) return undefined;
+  const amt = numAttr(mod, "amt") ?? 100000;
+  const opacity = Math.max(0, Math.min(1, amt / 100000));
+  return opacity < 1 ? opacity : undefined;
+}
+
+function resolveBackground(
+  root: XmlElement,
+  ctx: SlideCtx,
+): SceneBackground {
+  let bg = childNamed(childNamed(root, "cSld"), "bg");
+  if (!bg && ctx.layout) bg = ctx.layout.bg;
+  if (!bg && ctx.master) bg = ctx.master.bg;
+  const white: SceneBackground = {
+    fill: { type: "solid", color: { ...WHITE } },
+  };
+  if (!bg) return white;
+
+  const bgPr = childNamed(bg, "bgPr");
+  if (bgPr) {
+    for (const child of bgPr.children) {
+      if (child.kind !== "element") continue;
+      switch (child.local) {
+        case "noFill":
+          return { fill: { type: "none" } };
+        case "solidFill": {
+          const color = resolveColorContainer(child, ctx.colorCtx);
+          return {
+            fill: color
+              ? { type: "solid", color }
+              : { type: "solid", color: { ...WHITE } },
+          };
+        }
+        case "gradFill":
+          return {
+            fill: parseGradientFill(child, ctx, undefined, WHITE),
+          };
+        case "blipFill": {
+          const blip = childNamed(child, "blip");
+          const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
+          const rel = relId ? ctx.relsById.get(relId) : undefined;
+          const part = rel
+            ? ctx.pkg.resolveTarget(
+                ctx.slidePart,
+                rel.target,
+                rel.targetMode,
+              )
+            : null;
+          if (part) {
+            const image: SceneImage = { part };
+            const crop = parseCrop(childNamed(child, "srcRect"));
+            if (crop) image.crop = crop;
+            const alpha = parseImageAlpha(blip);
+            if (alpha !== undefined) image.opacity = alpha;
+            return { fill: { type: "none" }, image };
+          }
+          warn(
+            ctx,
+            "background image relationship not resolved (ignored)",
+          );
+          return { fill: { type: "none" } };
+        }
+        case "pattFill": {
+          warn(
+            ctx,
+            'unsupported background fill "pattFill" (approximated as solid)',
+          );
+          const fg = resolveColorContainer(
+            childNamed(child, "fgClr"),
+            ctx.colorCtx,
+          );
+          return { fill: fg ? { type: "solid", color: fg } : { type: "none" } };
+        }
+        default:
+          continue;
+      }
+    }
+    return white;
+  }
+
+  const bgRef = childNamed(bg, "bgRef");
+  if (bgRef) {
+    const idx = numAttr(bgRef, "idx") ?? 0;
+    const styleColor = resolveColorContainer(bgRef, ctx.colorCtx);
+    const styles = ctx.theme.bgFillStyles;
+    let styleEl: XmlElement | undefined;
+    if (idx >= 1001) styleEl = styles[idx - 1001];
+    if (!styleEl && idx >= 1) styleEl = styles[idx - 1];
+    if (styleEl) {
+      const paint = paintFromFillElement(styleEl, ctx, styleColor, true);
+      if (paint) return { fill: paint };
+    }
+    if (styleColor) return { fill: { type: "solid", color: styleColor } };
+    warn(ctx, `background bgRef ${idx} could not be resolved; using white`);
+    return white;
+  }
+
+  return white;
+}
+
+// ---------------------------------------------------------------------------
+// Shape / picture / connector / table / group builders
+// ---------------------------------------------------------------------------
+
+function buildShape(
+  sp: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): SceneShapeNode {
+  const nv = readNonVisual(sp, "nvSpPr");
+  const own = makeSpLike(sp);
+  const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
+  const chain: SpLike[] = [own];
+  if (layoutPh) chain.push(layoutPh);
+  if (masterPh) chain.push(masterPh);
+
+  const raw = own.xfrm ?? layoutPh?.xfrm ?? masterPh?.xfrm;
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  checkEffectLst(own.spPr, ctx);
+  const geometry = resolveGeometry(chain, "rect", ctx);
+  const fill = fillForChain(chain, ctx);
+  const strokeResult = strokeForChain(chain, ctx);
+
+  let text: SceneText | undefined;
+  if (own.txBody) {
+    let masterStyle: XmlElement | undefined = ctx.master?.otherStyle;
+    if (nv.ph) {
+      const type =
+        nv.ph.type ?? layoutPh?.ph.type ?? masterPh?.ph.type;
+      masterStyle = isTitleLike(type)
+        ? ctx.master?.titleStyle
+        : ctx.master?.bodyStyle;
+    }
+    text = buildShapeText(
+      ctx,
+      own.txBody,
+      { layoutPh, masterPh, masterStyle },
+      transform.width,
+      transform.height,
+    );
+  }
+
+  const node: SceneShapeNode = {
+    id: nv.id,
+    name: nv.name,
+    kind: "shape",
+    transform,
+    opacity: 1,
+    geometry: geometry.geometry,
+    fill,
+  };
+  if (geometry.adjustments) node.adjustments = geometry.adjustments;
+  if (strokeResult.stroke) node.stroke = strokeResult.stroke;
+  if (text) {
+    // Text overflows its box visibly in PresentationML (PowerPoint / Google
+    // Slides do not clip shape text to the txBody box), so do not set
+    // clipToBox here.
+    node.text = text;
+  }
+  return node;
+}
+
+function buildPicture(
+  pic: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): ScenePictureNode {
+  const nv = readNonVisual(pic, "nvPicPr");
+  const spPr = childNamed(pic, "spPr");
+  const ownXfrm = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
+  const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
+  const raw = ownXfrm ?? layoutPh?.xfrm ?? masterPh?.xfrm;
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  checkEffectLst(spPr, ctx);
+
+  const own: SpLike = {
+    spPr,
+    style: childNamed(pic, "style"),
+    xfrm: ownXfrm,
+  };
+  const chain: SpLike[] = [own];
+  if (layoutPh) chain.push(layoutPh);
+  if (masterPh) chain.push(masterPh);
+  const geometry = resolveGeometry(chain, "rect", ctx);
+
+  const blipFill = childNamed(pic, "blipFill");
+  const blip = childNamed(blipFill, "blip");
+  const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
+  let part = "";
+  const label = nv.name || nv.id;
+  if (!blip) {
+    warn(ctx, `picture "${label}" has no blip`);
+  } else if (!relId) {
+    warn(ctx, `picture "${label}" has no image relationship`);
+  } else {
+    const rel = ctx.relsById.get(relId);
+    if (!rel) {
+      warn(
+        ctx,
+        `picture "${label}" references missing relationship ${relId}`,
+      );
+    } else {
+      const resolved = ctx.pkg.resolveTarget(
+        ctx.slidePart,
+        rel.target,
+        rel.targetMode,
+      );
+      if (resolved) part = resolved;
+      else {
+        warn(
+          ctx,
+          `picture "${label}" has unresolved image target ${rel.target}`,
+        );
+      }
+    }
+  }
+
+  const image: SceneImage = { part };
+  const crop = parseCrop(childNamed(blipFill, "srcRect"));
+  if (crop) image.crop = crop;
+  const alpha = parseImageAlpha(blip);
+  if (alpha !== undefined) image.opacity = alpha;
+
+  const explicitFill = spPr
+    ? paintFromFillChildren(spPr, ctx, undefined, true)
+    : undefined;
+  const strokeResult = strokeForChain(chain, ctx);
+
+  const node: ScenePictureNode = {
+    id: nv.id,
+    name: nv.name,
+    kind: "picture",
+    transform,
+    opacity: 1,
+    geometry: geometry.geometry,
+    image,
+  };
+  if (explicitFill && explicitFill.type !== "none") node.fill = explicitFill;
+  if (strokeResult.stroke) node.stroke = strokeResult.stroke;
+  return node;
+}
+
+function buildConnector(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): SceneConnectorNode {
+  const nv = readNonVisual(el, "nvCxnSpPr");
+  const own = makeSpLike(el);
+  const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
+  const chain: SpLike[] = [own];
+  if (layoutPh) chain.push(layoutPh);
+  if (masterPh) chain.push(masterPh);
+
+  const raw = own.xfrm ?? layoutPh?.xfrm ?? masterPh?.xfrm;
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  checkEffectLst(own.spPr, ctx);
+  const geometry = resolveGeometry(chain, "straightConnector1", ctx);
+  const strokeResult = strokeForChain(chain, ctx);
+  let stroke = strokeResult.stroke;
+  if (!strokeResult.specified) {
+    stroke = {
+      paint: { type: "solid", color: { ...BLACK } },
+      width: EMU_PER_PX * ctx.ppemu,
+    };
+  }
+
+  const node: SceneConnectorNode = {
+    id: nv.id,
+    name: nv.name,
+    kind: "connector",
+    transform,
+    opacity: 1,
+    geometry: geometry.geometry,
+  };
+  if (stroke) node.stroke = stroke;
+  return node;
+}
+
+function isTrueAttr(value: string | undefined): boolean {
+  return value === "1" || value === "true";
+}
+
+function buildGraphicFrame(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): SceneTableNode | undefined {
+  const nv = readNonVisual(el, "nvGraphicFramePr");
+  const graphic = childNamed(el, "graphic");
+  const graphicData = childNamed(graphic, "graphicData");
+  const uri = attr(graphicData, "uri");
+  const tbl = childNamed(graphicData, "tbl");
+  if (!tbl) {
+    warn(ctx, `unsupported graphicFrame ${uri ?? "unknown"}`);
+    return undefined;
+  }
+
+  const raw = completeXfrm(parseXfrm(childNamed(el, "xfrm")));
+
+  const tblGrid = childNamed(tbl, "tblGrid");
+  const gridColEls = childrenNamed(tblGrid, "gridCol");
+  const rowEls = childrenNamed(tbl, "tr");
+
+  let colWeights = gridColEls.map((g) =>
+    Math.max(0, numAttr(g, "w") ?? 0),
+  );
+  const rowWeights = rowEls.map((tr) => Math.max(0, numAttr(tr, "h") ?? 0));
+
+  if (colWeights.length === 0) {
+    let maxCols = 0;
+    for (const tr of rowEls) {
+      const n = childrenNamed(tr, "tc").length;
+      if (n > maxCols) maxCols = n;
+    }
+    colWeights = new Array<number>(maxCols).fill(0);
+  }
+
+  const colCount = colWeights.length;
+  const rowCount = rowEls.length;
+  const sumCols = colWeights.reduce((a, b) => a + b, 0);
+  const sumRows = rowWeights.reduce((a, b) => a + b, 0);
+
+  const targetW = sumCols > 0 ? sumCols : raw && raw.cx > 0 ? raw.cx : 0;
+  const targetH = sumRows > 0 ? sumRows : raw && raw.cy > 0 ? raw.cy : 0;
+
+  // PowerPoint / Google Slides lay tables out from the table grid (gridCol
+  // widths and tr heights), not from the graphicFrame xfrm extent. The xfrm
+  // supplies the anchor position and rotation; its cx/cy is frequently stale
+  // or nominal (e.g. MAHC slide 27: xfrm 3000000×3000000 EMU vs grid
+  // 8052000×2864000 EMU). Scale grid tracks by the coordinate unit only.
+  const transform: SceneTransform = raw
+    ? {
+        ...rawToSceneTransform(raw, coord),
+        width: targetW * coord.unitX,
+        height: targetH * coord.unitY,
+      }
+    : {
+        x: coord.offsetX,
+        y: coord.offsetY,
+        width: targetW * coord.unitX,
+        height: targetH * coord.unitY,
+        rotation: 0,
+        flipH: false,
+        flipV: false,
+      };
+
+  const totalWidthPx = targetW * coord.unitX;
+  const totalHeightPx = targetH * coord.unitY;
+
+  const colWidthsPx: number[] = [];
+  if (colCount > 0) {
+    if (sumCols > 0) {
+      for (const w of colWeights) {
+        colWidthsPx.push(w * coord.unitX);
+      }
+    } else {
+      const each = totalWidthPx / colCount;
+      for (let i = 0; i < colCount; i++) colWidthsPx.push(each);
+    }
+  }
+  const rowHeightsPx: number[] = [];
+  if (rowCount > 0) {
+    if (sumRows > 0) {
+      for (const h of rowWeights) {
+        rowHeightsPx.push(h * coord.unitY);
+      }
+    } else {
+      const each = totalHeightPx / rowCount;
+      for (let i = 0; i < rowCount; i++) rowHeightsPx.push(each);
+    }
+  }
+
+  const colX = new Array<number>(colCount + 1).fill(0);
+  for (let i = 0; i < colCount; i++) {
+    colX[i + 1] = (colX[i] ?? 0) + (colWidthsPx[i] ?? 0);
+  }
+
+  /** Build every cell (fills, borders, text layout) for the given row heights. */
+  const buildCells = (heights: readonly number[]): SceneTableCell[] => {
+    const rowY = new Array<number>(rowCount + 1).fill(0);
+    for (let i = 0; i < rowCount; i++) {
+      rowY[i + 1] = (rowY[i] ?? 0) + (heights[i] ?? 0);
+    }
+    const out: SceneTableCell[] = [];
+    for (let r = 0; r < rowCount; r++) {
+      const tr = rowEls[r]!;
+      const tcs = childrenNamed(tr, "tc");
+      let hasHMerge = false;
+      for (const tc of tcs) {
+        if (isTrueAttr(attr(tc, "hMerge"))) {
+          hasHMerge = true;
+          break;
+        }
+      }
+      let cursor = 0;
+      for (let i = 0; i < tcs.length; i++) {
+        const tc = tcs[i]!;
+        const hMerge = isTrueAttr(attr(tc, "hMerge"));
+        const vMerge = isTrueAttr(attr(tc, "vMerge"));
+        const gridSpan = Math.max(1, parseInteger(attr(tc, "gridSpan")) ?? 1);
+        const rowSpan = Math.max(1, parseInteger(attr(tc, "rowSpan")) ?? 1);
+
+        let col: number;
+        if (hasHMerge) {
+          col = i;
+        } else {
+          col = cursor;
+          cursor += vMerge ? 1 : gridSpan;
+        }
+        if (hMerge || vMerge) continue;
+        if (col >= colCount) continue;
+
+        const colSpan = Math.min(gridSpan, colCount - col);
+        const actualRowSpan = Math.min(rowSpan, rowCount - r);
+        const x0 = colX[col] ?? 0;
+        const y0 = rowY[r] ?? 0;
+        const x1 = colX[col + colSpan] ?? x0;
+        const y1 = rowY[r + actualRowSpan] ?? y0;
+        const rect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+
+        const tcPr = childNamed(tc, "tcPr");
+        let fill: Paint = { type: "none" };
+        if (tcPr) {
+          const parsedFill = paintFromFillChildren(tcPr, ctx, undefined, true);
+          if (parsedFill) fill = parsedFill;
+        }
+
+        const borderMap: Array<
+          ["left" | "right" | "top" | "bottom", string]
+        > = [
+          ["left", "lnL"],
+          ["right", "lnR"],
+          ["top", "lnT"],
+          ["bottom", "lnB"],
+        ];
+        const borders: NonNullable<SceneTableCell["borders"]> = {};
+        let hasBorder = false;
+        if (tcPr) {
+          for (const [key, local] of borderMap) {
+            const ln = childNamed(tcPr, local);
+            if (!ln) continue;
+            const parsed = parseLineStyle(ln, ctx);
+            if (parsed) {
+              borders[key] = parsed;
+              hasBorder = true;
+            }
+          }
+        }
+
+        const txBody = childNamed(tc, "txBody");
+        let text: SceneText | undefined;
+        if (txBody) text = buildCellText(ctx, txBody, tcPr, rect);
+
+        const cell: SceneTableCell = {
+          row: r,
+          col,
+          rowSpan: actualRowSpan,
+          colSpan,
+          rect,
+          fill,
+        };
+        if (hasBorder) cell.borders = borders;
+        if (text) cell.text = text;
+        out.push(cell);
+      }
+    }
+    return out;
+  };
+
+  let cells = buildCells(rowHeightsPx);
+
+  // A table row's declared h is a minimum: PowerPoint grows rows when the
+  // cell's text (wrapped at the column width, plus cell margins) needs more
+  // vertical space than the declared grid height. Without this, text-heavy
+  // tables (e.g. MAHC slides 27–29) end up shorter than the reference.
+  if (ctx.measurer) {
+    let grew = false;
+    const ordered = [...cells].sort(
+      (a, b) => a.rowSpan - b.rowSpan || a.row - b.row,
+    );
+    for (const cell of ordered) {
+      const layout = cell.text?.layout;
+      if (!cell.text || !layout) continue;
+      const needed =
+        cell.text.insets.top + layout.totalHeight + cell.text.insets.bottom;
+      let spanTotal = 0;
+      for (let r = cell.row; r < cell.row + cell.rowSpan && r < rowCount; r++) {
+        spanTotal += rowHeightsPx[r] ?? 0;
+      }
+      const deficit = needed - spanTotal;
+      if (deficit > 0.01) {
+        const share = deficit / cell.rowSpan;
+        for (let r = cell.row; r < cell.row + cell.rowSpan && r < rowCount; r++) {
+          rowHeightsPx[r] = (rowHeightsPx[r] ?? 0) + share;
+        }
+        grew = true;
+      }
+    }
+    if (grew) {
+      cells = buildCells(rowHeightsPx);
+      const grownHeight = rowHeightsPx.reduce((a, b) => a + b, 0);
+      transform.height = grownHeight;
+    }
+  }
+
+  const table: SceneTable = {
+    rows: rowCount,
+    cols: colCount,
+    columnWidths: colWidthsPx,
+    rowHeights: rowHeightsPx,
+    cells,
+  };
+
+  return {
+    id: nv.id,
+    name: nv.name,
+    kind: "table",
+    transform,
+    opacity: 1,
+    table,
+  };
+}
+
+function buildGroup(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): SceneGroupNode {
+  const nv = readNonVisual(el, "nvGrpSpPr");
+  const grpSpPr = childNamed(el, "grpSpPr");
+  const raw = completeXfrm(parseXfrm(childNamed(grpSpPr, "xfrm")));
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  let childCoord: CoordCtx;
+  if (raw) {
+    const ratioX = raw.chExtCx !== 0 ? raw.cx / raw.chExtCx : 1;
+    const ratioY = raw.chExtCy !== 0 ? raw.cy / raw.chExtCy : 1;
+    const unitX = ratioX * coord.unitX;
+    const unitY = ratioY * coord.unitY;
+    childCoord = {
+      unitX,
+      unitY,
+      offsetX: -raw.chOffX * unitX,
+      offsetY: -raw.chOffY * unitY,
+    };
+  } else {
+    childCoord = coord;
+  }
+
+  const children: SceneNode[] = [];
+  for (const child of el.children) {
+    if (child.kind !== "element") continue;
+    if (child.local === "nvGrpSpPr" || child.local === "grpSpPr") continue;
+    const node = buildChild(child, ctx, childCoord);
+    if (node) children.push(node);
+  }
+
+  return {
+    id: nv.id,
+    name: nv.name,
+    kind: "group",
+    transform,
+    opacity: 1,
+    children,
+  };
+}
+
+function buildChild(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): SceneNode | undefined {
+  switch (el.local) {
+    case "sp":
+      return buildShape(el, ctx, coord);
+    case "pic":
+      return buildPicture(el, ctx, coord);
+    case "cxnSp":
+      return buildConnector(el, ctx, coord);
+    case "graphicFrame":
+      return buildGraphicFrame(el, ctx, coord);
+    case "grpSp":
+      return buildGroup(el, ctx, coord);
+    default:
+      return undefined;
+  }
+}
+
+const NV_CONTAINER_BY_LOCAL: Record<string, string> = {
+  sp: "nvSpPr",
+  pic: "nvPicPr",
+  cxnSp: "nvCxnSpPr",
+  graphicFrame: "nvGraphicFramePr",
+  grpSp: "nvGrpSpPr",
+};
+
+/**
+ * Non-placeholder shapes on a master/layout are real artwork (logos, rules,
+ * background panels) that PowerPoint renders beneath the slide's own shapes.
+ * Placeholder definitions on those parts are style templates, not shapes.
+ */
+function buildPartArtwork(part: PartData, ctx: SlideCtx): SceneNode[] {
+  const spTree = childNamed(childNamed(part.root, "cSld"), "spTree");
+  if (!spTree) return [];
+  const partCtx: SlideCtx = {
+    ...ctx,
+    slidePart: part.part,
+    relsById: part.relsById,
+  };
+  const coord: CoordCtx = {
+    unitX: ctx.ppemu,
+    unitY: ctx.ppemu,
+    offsetX: 0,
+    offsetY: 0,
+  };
+  const nodes: SceneNode[] = [];
+  for (const child of spTree.children) {
+    if (child.kind !== "element") continue;
+    if (child.local === "nvGrpSpPr" || child.local === "grpSpPr") continue;
+    const nvContainer = NV_CONTAINER_BY_LOCAL[child.local];
+    if (nvContainer) {
+      const nv = childNamed(child, nvContainer);
+      const ph = childNamed(childNamed(nv, "nvPr"), "ph");
+      if (ph) continue;
+    }
+    const node = buildChild(child, partCtx, coord);
+    if (node) nodes.push(node);
+  }
+  return nodes;
+}
+
+// ---------------------------------------------------------------------------
+// SceneBuilder
+// ---------------------------------------------------------------------------
+
+export class SceneBuilder {
+  private readonly presentation: Presentation;
+  private readonly pkg: OpcPackage;
+  private readonly scale: number;
+  private readonly ppemu: number;
+  private readonly measurer: TextMeasurer | undefined;
+
+  private readonly slideCache = new Map<number, Promise<SlideScene>>();
+  private readonly xmlCache = new Map<string, Promise<XmlElement>>();
+  private readonly themeCache = new Map<string, Promise<ThemeData>>();
+  private readonly layoutCache = new Map<string, Promise<LayoutData>>();
+  private readonly masterCache = new Map<string, Promise<MasterData>>();
+  private presInfoPromise: Promise<PresentationInfo> | undefined;
+
+  constructor(presentation: Presentation, options: SceneBuildOptions = {}) {
+    this.presentation = presentation;
+    this.pkg = presentation.pkg;
+    const scale = options.scale ?? 1;
+    this.scale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+    this.ppemu = this.scale / EMU_PER_PX;
+    this.measurer = options.measurer;
+  }
+
+  /** Builds slide `index` (1-based). Results are cached per index. */
+  buildSlide(index: number): Promise<SlideScene> {
+    if (
+      !Number.isInteger(index) ||
+      index < 1 ||
+      index > this.presentation.slideCount
+    ) {
+      return Promise.reject(
+        new RangeError(
+          `Slide index ${index} out of range 1..${this.presentation.slideCount}`,
+        ),
+      );
+    }
+    let cached = this.slideCache.get(index);
+    if (!cached) {
+      cached = this.buildSlideInternal(index);
+      this.slideCache.set(index, cached);
+    }
+    return cached;
+  }
+
+  /**
+   * Drops the cached scene promise for slide `index` (1-based) and the cached
+   * parsed XML root for its slide part, so the next `buildSlide(index)`
+   * re-reads the part text from the package and rebuilds from scratch.
+   */
+  invalidateSlide(index: number): void {
+    this.slideCache.delete(index);
+    const part = this.presentation.slidePartNames[index - 1];
+    if (part !== undefined) this.xmlCache.delete(part);
+  }
+
+  /** Builds all slides in order (1..slideCount). */
+  async buildAll(): Promise<SlideScene[]> {
+    const out: SlideScene[] = [];
+    const count = this.presentation.slideCount;
+    for (let i = 1; i <= count; i++) {
+      out.push(await this.buildSlide(i));
+    }
+    return out;
+  }
+
+  private loadXml(part: string): Promise<XmlElement> {
+    let p = this.xmlCache.get(part);
+    if (!p) {
+      p = this.pkg.text(part).then((text) => parseXml(text));
+      this.xmlCache.set(part, p);
+    }
+    return p;
+  }
+
+  private loadTheme(part: string): Promise<ThemeData> {
+    let p = this.themeCache.get(part);
+    if (!p) {
+      p = this.loadXml(part).then(parseTheme);
+      this.themeCache.set(part, p);
+    }
+    return p;
+  }
+
+  private loadLayout(part: string): Promise<LayoutData> {
+    let p = this.layoutCache.get(part);
+    if (!p) {
+      p = (async (): Promise<LayoutData> => {
+        const root = await this.loadXml(part);
+        const base = parsePartData(part, root);
+        const rels = await this.pkg.rels(part);
+        const relsById = new Map<string, Relationship>();
+        for (const rel of rels) relsById.set(rel.id, rel);
+        base.relsById = relsById;
+        const masterRel = rels.find((r) => r.type.endsWith("/slideMaster"));
+        let masterPart: string | undefined;
+        if (masterRel) {
+          const resolved = this.pkg.resolveTarget(
+            part,
+            masterRel.target,
+            masterRel.targetMode,
+          );
+          if (resolved) masterPart = resolved;
+        }
+        return masterPart ? { ...base, masterPart } : base;
+      })();
+      this.layoutCache.set(part, p);
+    }
+    return p;
+  }
+
+  private loadMaster(part: string): Promise<MasterData> {
+    let p = this.masterCache.get(part);
+    if (!p) {
+      p = (async (): Promise<MasterData> => {
+        const root = await this.loadXml(part);
+        const base = parsePartData(part, root);
+        const rels = await this.pkg.rels(part);
+        const relsById = new Map<string, Relationship>();
+        for (const rel of rels) relsById.set(rel.id, rel);
+        base.relsById = relsById;
+        const clrMap: Record<string, string> = { ...DEFAULT_CLR_MAP };
+        const clrMapEl = childNamed(root, "clrMap");
+        if (clrMapEl) {
+          for (const [key, value] of Object.entries(clrMapEl.attrs)) {
+            if (value !== "") clrMap[key] = value;
+          }
+        }
+        const txStyles = childNamed(root, "txStyles");
+        const themeRel = rels.find((r) => r.type.endsWith("/theme"));
+        let themePart: string | undefined;
+        if (themeRel) {
+          const resolved = this.pkg.resolveTarget(
+            part,
+            themeRel.target,
+            themeRel.targetMode,
+          );
+          if (resolved) themePart = resolved;
+        }
+        const master: MasterData = {
+          ...base,
+          clrMap,
+          titleStyle: childNamed(txStyles, "titleStyle"),
+          bodyStyle: childNamed(txStyles, "bodyStyle"),
+          otherStyle: childNamed(txStyles, "otherStyle"),
+        };
+        if (themePart) master.themePart = themePart;
+        return master;
+      })();
+      this.masterCache.set(part, p);
+    }
+    return p;
+  }
+
+  private loadPresentationInfo(): Promise<PresentationInfo> {
+    if (!this.presInfoPromise) {
+      this.presInfoPromise = (async (): Promise<PresentationInfo> => {
+        const presPart = this.presentation.presentationPart;
+        const root = await this.loadXml(presPart);
+        const rels = await this.pkg.rels(presPart);
+        const themeRel = rels.find((r) => r.type.endsWith("/theme"));
+        let themePart: string | undefined;
+        if (themeRel) {
+          const resolved = this.pkg.resolveTarget(
+            presPart,
+            themeRel.target,
+            themeRel.targetMode,
+          );
+          if (resolved) themePart = resolved;
+        }
+        const info: PresentationInfo = {
+          defaultTextStyle: childNamed(root, "defaultTextStyle"),
+        };
+        if (themePart) info.themePart = themePart;
+        return info;
+      })();
+    }
+    return this.presInfoPromise;
+  }
+
+  private async buildSlideInternal(index: number): Promise<SlideScene> {
+    const part = this.presentation.slidePartNames[index - 1];
+    if (!part) {
+      throw new RangeError(`Slide index ${index} out of range`);
+    }
+
+    const warnings: string[] = [];
+    const warningSet = new Set<string>();
+    const localWarn = (message: string): void => {
+      const full = `slide ${index}: ${message}`;
+      if (warningSet.has(full)) return;
+      warningSet.add(full);
+      warnings.push(full);
+    };
+
+    const root = await this.loadXml(part);
+    const rels = await this.pkg.rels(part);
+    const relsById = new Map<string, Relationship>();
+    for (const rel of rels) relsById.set(rel.id, rel);
+
+    // Slide -> layout.
+    const layoutRel = rels.find((r) => r.type.endsWith("/slideLayout"));
+    let layout: LayoutData | undefined;
+    if (layoutRel) {
+      const target = this.pkg.resolveTarget(
+        part,
+        layoutRel.target,
+        layoutRel.targetMode,
+      );
+      if (target && this.pkg.hasPart(target)) {
+        layout = await this.loadLayout(target);
+      } else {
+        localWarn(`slide layout part not found (${layoutRel.target})`);
+      }
+    } else {
+      localWarn("missing slideLayout relationship");
+    }
+
+    // Layout -> master.
+    let master: MasterData | undefined;
+    if (layout) {
+      if (layout.masterPart) {
+        if (this.pkg.hasPart(layout.masterPart)) {
+          master = await this.loadMaster(layout.masterPart);
+        } else {
+          localWarn(`slide master part not found (${layout.masterPart})`);
+        }
+      } else {
+        localWarn("missing slideMaster relationship");
+      }
+    }
+
+    // Master -> theme, presentation fallback.
+    const presInfo = await this.loadPresentationInfo();
+    const themePart = master?.themePart ?? presInfo.themePart;
+    let theme: ThemeData = DEFAULT_THEME;
+    if (themePart) {
+      if (this.pkg.hasPart(themePart)) {
+        theme = await this.loadTheme(themePart);
+      } else {
+        localWarn(`theme part not found (${themePart}); using default theme`);
+      }
+    } else {
+      localWarn("missing theme relationship; using default theme");
+    }
+
+    // Effective color map: master clrMap, then layout override, then slide.
+    const clrMap: Record<string, string> = { ...DEFAULT_CLR_MAP };
+    if (master) {
+      for (const [key, value] of Object.entries(master.clrMap)) {
+        clrMap[key] = value;
+      }
+    }
+    if (layout) applyClrMapOverride(clrMap, layout.root);
+    applyClrMapOverride(clrMap, root);
+
+    const ctx: SlideCtx = {
+      index,
+      slidePart: part,
+      relsById,
+      theme,
+      colorCtx: { colors: theme.colors, clrMap },
+      master,
+      layout,
+      defaultTextStyle: presInfo.defaultTextStyle,
+      measurer: this.measurer,
+      scale: this.scale,
+      ppemu: this.ppemu,
+      pkg: this.pkg,
+      warnings,
+      warningSet,
+    };
+
+    if (childNamed(root, "timing")) {
+      warn(ctx, "timing/animation present (not rendered)");
+    }
+
+    const background = resolveBackground(root, ctx);
+
+    const nodes: SceneNode[] = [];
+    // Master and layout artwork (non-placeholder shapes) sits beneath the
+    // slide's own shapes, in master → layout → slide paint order.
+    if (master) nodes.push(...buildPartArtwork(master, ctx));
+    if (layout) nodes.push(...buildPartArtwork(layout, ctx));
+    const spTree = childNamed(childNamed(root, "cSld"), "spTree");
+    if (spTree) {
+      const coord: CoordCtx = {
+        unitX: this.ppemu,
+        unitY: this.ppemu,
+        offsetX: 0,
+        offsetY: 0,
+      };
+      for (const child of spTree.children) {
+        if (child.kind !== "element") continue;
+        if (child.local === "nvGrpSpPr" || child.local === "grpSpPr") continue;
+        const node = buildChild(child, ctx, coord);
+        if (node) nodes.push(node);
+      }
+    }
+
+    return {
+      index,
+      width: this.presentation.slideSize.cx * this.ppemu,
+      height: this.presentation.slideSize.cy * this.ppemu,
+      pixelsPerEmu: this.ppemu,
+      background,
+      nodes,
+      warnings,
+    };
+  }
+}
+
+export function buildSlideScene(
+  presentation: Presentation,
+  index: number,
+  options?: SceneBuildOptions,
+): Promise<SlideScene> {
+  return new SceneBuilder(presentation, options).buildSlide(index);
+}
