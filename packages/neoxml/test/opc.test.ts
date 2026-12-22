@@ -14,8 +14,10 @@ const fixturePath = (name: string) => join(import.meta.dir, "fixtures", name);
 const fixtureBytes = (name: string) =>
   new Uint8Array(readFileSync(fixturePath(name)));
 
-const MAHC_PATH =
-  "C:\\Users\\User\\Projects\\DynDeck\\16-slides-compat\\MAHC Template (1).pptx";
+const MAHC_PATH = join(
+  import.meta.dir,
+  "../../../../16-slides-compat/MAHC Template (1).pptx",
+);
 
 function expectBytesEqual(a: Uint8Array, b: Uint8Array) {
   expect(a.byteLength).toBe(b.byteLength);

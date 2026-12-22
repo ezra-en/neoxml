@@ -1,10 +1,10 @@
 # neoxml harness + editor demo
 
-Dev testbed and reference UI for the `neoxml` library. **Not part of the published library** — Moveable, Playwright, pixelmatch, pngjs and the MAHC fidelity fixtures live here only.
+Dev testbed and reference UI for the `neoxml` library. **Not part of the published library** — Moveable, Playwright, pixelmatch and pngjs live here only.
 
 ## What's in here
 
-- **Presentation shell** (Dice UI–style): thumbnail rail with lazily rendered real slide thumbnails, centered bordered slide viewport, header toolbar, footer status bar, collapsible Details inspector.
+- **Presentation shell**: thumbnail rail with lazily rendered real slide thumbnails, centered bordered slide viewport, header toolbar, footer status bar, collapsible Details inspector.
 - **Compare slider** (`compare-slider.ts`): Ours on the left / Reference PNG on the right via clip-path, draggable/clickable handle, keyboard (`Home/End`, arrows, `Shift+arrows`, `PageUp/PageDown`), labels, graceful no-reference state.
 - **Editing demo** (`editor.ts`): daybrush **Moveable** proxies over the scene graph — click a shape to select, drag/resize/rotate with live preview rendering, commit on gesture end, undo/redo, save `.pptx` (untouched parts preserve original compressed bytes). This is one possible editor; it is not required by `neoxml`.
 - **Fidelity scoreboard** (`visual-test.ts`): renders at the reference PNG's native **3000×1687** resolution (no reference downscaling), compares with pixelmatch, and separates **strict** mismatch from **structural** mismatch (strict-mismatched pixels with no color-close reference pixel within ±1px; the remainder is AA/subpixel noise). Writes `report.json` and diff images to `report/`.
@@ -26,18 +26,22 @@ Harness URL params: `?slide=16` starts on a slide; `?width=3000&height=1687` com
 ```
 apps/harness/
   server.ts           Bun server: /deck.pptx, /reference/:file, /fonts/:file, HTML bundle
-  index.html          Dice-style presentation shell + compare slider + details sheet
+  index.html          presentation shell + compare slider + details sheet
   client.ts           deck loading, slide nav, metrics, thumbnails, compare, edit wiring
   compare-slider.ts   vanilla CompareSlider behaviour (pointer + keyboard + clip paths)
   editor.ts           Moveable overlay: selection proxy, drag/resize/rotate, preview
   visual-test.ts      Playwright + pixelmatch native-res scoreboard -> report.json
   edit-test.ts        Playwright end-to-end edit flow
-  public/fonts/       self-hosted Google Fonts used by the MAHC deck
+  public/fonts/       self-hosted Google Fonts used by the reference deck
 ```
 
-Fixtures referenced in place:
-- `../../16-slides-compat/MAHC Template (1).pptx` (76 slides, 50 MB, 442 parts, 52 images)
-- `../../16-slides-compat/7-visual-harness/public/reference-slides` (75 reference PNGs at 3000×1687; slide 76 has no reference)
+Fixtures are **not distributed** with the repository. Point the harness at your own deck:
+
+- `DECK_PATH=/path/to/deck.pptx bun run harness` (or `--deck <path>` on `visual-test`)
+- `--ref-dir <dir>` for reference PNGs named `<prefix>-<slide>.png` (the default prefix matches the original reference deck; see `referenceName()` in `client.ts`)
+- `--slides 2,16 --skip-perf --out apps/harness/report-smoke.json` for a quick visual smoke test
+
+The baseline numbers above were measured on a private 76-slide deck (50 MB, 442 parts, 52 images) with 75 reference PNGs at 3000×1687 (slide 76 has no reference).
 
 ## Current baseline
 

@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" /></a>
-  <img alt="zero runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-14b8a6?style=flat-square" />
-  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white" />
-  <img alt="PresentationML first" src="https://img.shields.io/badge/PresentationML-first-8b5cf6?style=flat-square" />
+  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" /></a>
+  <img alt="zero runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-1d4ed8?style=flat-square" />
+  <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3b82f6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="PresentationML first" src="https://img.shields.io/badge/PresentationML-first-60a5fa?style=flat-square" />
   <img alt="status: v0 pre-release" src="https://img.shields.io/badge/status-v0%20pre--release-f59e0b?style=flat-square" />
 </p>
 
@@ -15,12 +15,13 @@
 </p>
 
 <p align="center">
-  <strong>Parse · modify · generate · render</strong> Office Open XML files as live, platform-agnostic objects.<br />
-  PresentationML (`.pptx`) today — built for the web, Bun and native hosts. No Office install, no DOM in core, zero runtime dependencies.
+  <strong>Open, render, edit and save existing PowerPoint files in TypeScript.</strong><br />
+  For teams building presentation editors, slide automation and document tooling that can't rely on PowerPoint or Office automation.<br />
+  Zero runtime dependencies. Renderer-agnostic. Browser, Bun and Node.
 </p>
 
 > [!WARNING]
-> **v0, pre-release.** `neoxml` is not ready for production usage yet — APIs will move as the object model and renderer mature.
+> **v0, pre-release.** `neoxml` is not ready for production use. APIs will change, and many PowerPoint features are [not supported yet](#scope--roadmap).
 
 <p align="center">
   <a href="#why-neoxml">Why</a> ·
@@ -38,58 +39,58 @@
 
 ## Why neoxml
 
-`neoxml` is a dynamic Open XML interface for **reading, inspecting, modifying, generating and
-rendering** Office Open XML documents without an Office install. Most JavaScript `.pptx`
-tooling is **write-only** — it generates a deck from a script and cannot open, inspect, edit
-or re-render an existing one. `neoxml` treats Open XML as **live objects** instead.
+Creating a new `.pptx` from code is well served in JavaScript. Working with a deck
+**someone else made** is harder: a shape's position, font or color may live on the slide,
+its layout, its master or the theme, and saving must not destroy the parts your code
+doesn't understand.
 
-| | PptxGenJS | Raw XML / JSZip | Office automation | **neoxml** |
+`neoxml` parses the deck, resolves that inheritance into a `SlideScene` (plain px data),
+lays out the text, lets you render and edit it, and saves it back with untouched parts
+byte-preserved in their compressed form.
+
+| | PptxGenJS | Raw XML + JSZip | Office automation | **neoxml (v0)** |
 |---|:---:|:---:|:---:|:---:|
-| Open existing `.pptx` | — | manual | requires Office | ✅ |
+| Create new decks | ✅ | manual | ✅ | not yet |
+| Open existing `.pptx` | — | manual | ✅ | ✅ |
 | Resolve theme / master / layout inheritance | — | manual | ✅ | ✅ |
-| Renderer-agnostic scene graph | — | — | — | ✅ `SlideScene` |
-| Edit and save back losslessly | — | manual | ✅ | ✅ untouched parts keep raw bytes |
-| Runs in browser + Bun/Node | ✅ | ✅ | — | ✅ |
+| Render slides | — | — | ✅ full PowerPoint | ✅ partial, Canvas2D |
+| Scene data for your own renderer | — | — | — | ✅ `SlideScene` |
+| Edit and keep untouched content | — | manual | ✅ | ✅ transforms only |
+| Runs in browser + Bun/Node without Office | ✅ | ✅ | — | ✅ |
 | Runtime dependencies | some | JSZip | Office | **0** |
 
 **Design principles**
 
-- **Objects, not XML.** Consumers work with slides, shapes, text, transforms, paints and
-  a resolved `SlideScene` in pixels. OOXML is an internal serialization detail; unknown
-  parts and unknown XML survive a round-trip untouched.
-- **Renderer-agnostic boundary.** `SlideScene` is plain typed data. Hand it to the optional
-  Canvas2D backend, serialize it to JSON for a native/Rune/WebGPU renderer, or drive your
-  own. HTML/DOM is never the source of truth.
-- **Platform-agnostic core.** `neoxml` imports no DOM globals. Zip, XML, color resolution,
-  text layout and editing are in-package on standard Web APIs (`DecompressionStream`,
-  `CompressionStream`, `TextDecoder`, typed arrays).
-- **Lazy and lossless.** Opening indexes the zip central directory only; parts inflate on
-  demand; media decodes only when needed; saving reuses raw compressed streams for every
-  part you did not touch.
+- **Objects, not XML.** You work with slides, shapes, text, transforms and paints. Parts
+  you don't edit keep their original bytes. Edited slides are re-serialized from the
+  parsed tree, so elements `neoxml` doesn't model are retained (XML comments are not).
+- **One renderer boundary.** `SlideScene` is typed data with no XML or DOM references.
+- **No DOM in core.** Zip, XML, color resolution, text layout and editing are in-package,
+  built on standard Web APIs (`DecompressionStream`, `CompressionStream`, `TextDecoder`,
+  typed arrays).
+- **Lazy by default.** Opening indexes the zip central directory; parts inflate and media
+  decodes only when needed.
 
 ## Goals & use cases
 
-`neoxml` is built from scratch for a web-first world where there is no PowerPoint
-licence to lean on and nothing to delegate rendering to. The goal is an open,
-maintainable Open XML engine that keeps documents as live objects — not opaque XML
-or write-only generators.
+**Built for**
 
-**Primary use cases**
+- **Presentation editors** (web or native): load a user's deck, draw it, let them move, resize and rotate shapes, and give the file back.
+- **Slide automation and pipelines**: inspect decks, read text and structure, adjust layout and save.
+- **Previews and viewers**: render slides client-side, without uploading files to a conversion service.
 
-- **PPTX file parsing** — open existing decks, resolve theme/master/layout inheritance, inspect slides and elements
-- **PPTX generation & modification** — edit transforms and save back losslessly; object-level generation is on the roadmap
-- **PPTX rendering** — draw from a renderer-agnostic scene graph (Canvas2D today; WebGPU, Skia or native hosts via `SlideScene` JSON)
+**Not the right tool yet if you need** to generate decks from scratch, rewrite text
+content through a high-level API, or render charts, SmartArt or animations.
 
-**Non-goals for now**
+**Non-goals**
 
-- No Office install or COM automation
-- No HTML/DOM-as-source-of-truth document model
-- No runtime dependencies in the core
+- Office installation or COM automation
+- HTML/DOM as the document's source of truth
+- Runtime dependencies
 
-As the primary use case is **PresentationML**, contributions for **WordprocessingML
-(`.docx`)** and **SpreadsheetML (`.xlsx`)** are greatly appreciated — the OPC package and XML
-layers are already format-agnostic. Hop into the [Discord server](https://discord.gg/tg9ph67zTh)
-if you'd like to help.
+**PresentationML** comes first. The OPC package and XML layers are format-agnostic, and
+contributions toward **WordprocessingML (`.docx`)** and **SpreadsheetML (`.xlsx`)** are
+very welcome.
 
 ## Architecture
 
@@ -98,31 +99,29 @@ if you'd like to help.
 </p>
 
 ```
-4. Renderer backend (optional)   neoxml/canvas2d · WebGPU / Skia · Rune or any native host
+4. Renderer backend (optional)   neoxml/canvas2d · or your own: WebGPU / Skia / native
 3. Scene graph + layout          SlideScene: resolved px transforms, paints, text lines, tables
 2. Document objects + edits      Presentation · EditableDocument · hitTest · undo/redo
 1. OPC package + XML             OpcPackage (zip, parts, rels) · XML parser/serializer
 ```
 
-Today **PresentationML (`.pptx`)** is implemented end-to-end. The OPC package and XML
-layers are generic OOXML foundations; WordprocessingML/SpreadsheetML object models and
-layout builders can be added on top (DOCX/XLSX rendering is not implemented yet).
-
 ## Install
 
+`neoxml` is not on npm yet. Build it from source:
+
 ```bash
-npm install neoxml
-# or
-bun add neoxml
+git clone https://github.com/ezra-en/neoxml.git
+cd neoxml
+bun install
+bun run build        # emits packages/neoxml/dist (ESM + .d.ts)
 ```
 
-> v0: install from source or a local build (`bun run build` in the workspace) until a
-> release is published.
+Then add `packages/neoxml` to your project as a local dependency.
 
 | Entry | What you get | DOM required |
 |---|---|---|
 | `neoxml` | OPC package, XML, `Presentation` model, `SceneBuilder`, `SlideScene` types, text layout, `EditableDocument`, `hitTest` | no |
-| `neoxml/canvas2d` | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer` | browser canvas / OffscreenCanvas |
+| `neoxml/canvas2d` | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer` | canvas / OffscreenCanvas |
 
 ## Quick start
 
@@ -141,21 +140,27 @@ const presentation = await Presentation.open(bytes); // Uint8Array | Blob | OpcP
 const measurer = createCanvasTextMeasurer(ctx);
 const builder = new SceneBuilder(presentation, { scale: 1, measurer });
 
-const scene = await builder.buildSlide(1); // SlideScene — renderer-agnostic px data
+const scene = await builder.buildSlide(1); // slides are 1-based
+canvas.width = scene.width;
+canvas.height = scene.height;
+
 const images = new ImageStore(presentation.pkg);
 await images.load(collectImageParts(scene));
 renderSlide(ctx, scene, { images });
 ```
 
-`scale: 1` = 96 dpi (1 px = 9525 EMU). The scene carries resolved transforms, paints, text
-runs/lines, tables, images, groups and fidelity warnings — no XML references.
+`scale: 1` is 96 dpi (1 px = 9525 EMU). Load the deck's fonts before building the scene,
+because text is measured at build time. `scene.warnings` lists unsupported features found
+on the slide.
 
-**Use another renderer?** `SlideScene` is JSON-serializable data. Send it across a process
-or language boundary and draw it with WebGPU, Skia, Rune or anything else:
+**Using another renderer?** `SlideScene` is JSON-serializable. Send it across a process or
+language boundary and draw it with whatever you like:
 
 ```ts
 const payload = JSON.stringify(await builder.buildSlide(1));
 ```
+
+Image nodes reference package part names; read their bytes with `presentation.pkg.bytes(part)`.
 
 ### Edit and save
 
@@ -163,18 +168,18 @@ const payload = JSON.stringify(await builder.buildSlide(1));
 import { EditableDocument } from "neoxml";
 
 const doc = await EditableDocument.open(bytes);
-const scene = await doc.scene(1);
-const hit = await doc.hitTest(1, sceneX, sceneY); // rotation / flip / groups / z-order aware
+const hit = await doc.hitTest(1, sceneX, sceneY); // handles rotation, flips, groups, z-order
 
 if (hit) {
-  await doc.translateNode(1, hit.node.id, 24, 0);
-  await doc.updateNodeTransform(1, hit.node.id, { rotation: 15, width: 320 });
+  const { id } = hit.path[0]!; // edits apply to top-level nodes; hit.node may be a group child
+  await doc.translateNode(1, id, 24, 0);
+  await doc.updateNodeTransform(1, id, { rotation: 15, width: 320 });
   // doc.previewTransform(...) updates the cached scene without touching XML or history
 }
 
-await doc.undo(1);
+await doc.undo(1); // history is document-wide
 await doc.redo(1);
-const saved: Uint8Array = await doc.save(); // untouched parts keep original compressed bytes
+const saved: Uint8Array = await doc.save(); // untouched parts keep their compressed bytes
 ```
 
 ### Inspect a deck
@@ -183,24 +188,27 @@ const saved: Uint8Array = await doc.save(); // untouched parts keep original com
 import { Presentation, flattenElements } from "neoxml";
 
 const presentation = await Presentation.open(bytes);
-console.log(presentation.slideCount, presentation.slideSize);
+console.log(presentation.slideCount, presentation.slideSize); // size in EMU
 
 const slide = await presentation.slide(1);
 for (const element of flattenElements(slide.elements)) {
-  console.log(element.kind, element.name, element.transform);
+  console.log(element.kind, element.name, element.text, element.transform);
 }
 ```
+
+`slide.elements` reflects what is on the slide itself (EMU). Use `SceneBuilder` for
+inherited values resolved to pixels.
 
 ### Lower-level pieces
 
 ```ts
 import {
-  OpcPackage,   // zip/OPC parts, relationships, content types, lossless save
+  OpcPackage,   // zip/OPC parts, relationships, content types, save
   openZip,      // zip central-directory reader (Zip64, lazy inflate)
   writeZip,     // zip writer with raw-stream passthrough
-  parseXml,     // zero-dep single-pass XML parser
+  parseXml,     // zero-dependency XML parser
   serializeXml, // XML tree -> OOXML part
-  layoutText,   // measured text layout with an injectable TextMeasurer
+  layoutText,   // text layout with an injectable TextMeasurer
   hitTest,      // pure scene-graph hit testing
 } from "neoxml";
 ```
@@ -217,22 +225,15 @@ import {
 | Editing | `EditableDocument`, `hitTest`, `NodeTransformPatch` | `neoxml` |
 | Canvas2D backend | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer` | `neoxml/canvas2d` |
 
-**Document model (what gets rendered)** — theme, master and layout inheritance; solid,
-linear and radial (`a:path`) fills; images with crop (including negative `srcRect`) and
-`alphaModFix` opacity; tables with `a:tblGrid` sizing and row auto-grow; groups and
-connectors; rich text (runs, wrapping, hyphen breaks, justify, bullets, vertical anchors,
-`normAutofit`, `a:endParaRPr`); transforms, rotation and flip.
-
-**Editing** — scene-graph hit-testing, transform patches (move / resize / rotate), cached
-scene previews, document-wide undo/redo, and lossless save-back. Current limits: top-level
-nodes only (editing children inside a group throws), no inline text editing, element
-creation/deletion/duplication, multi-select or snapping yet.
+**What the scene resolves:** theme, master and layout inheritance; solid, linear and
+radial fills; images with crop and `alphaModFix` opacity; tables with grid sizing and row
+auto-grow; groups and connectors; rich text (runs, wrapping, hyphen breaks, justification,
+bullets, vertical anchors, `normAutofit`); position, rotation and flip.
 
 ## Fidelity & performance
 
-Measured against a 50 MB, 76-slide real-world deck (442 parts, 52 images) with the
-repo's native-resolution visual scoreboard (3000×1687 reference PNGs, 75 comparable
-slides, pixelmatch):
+Measured on one 50 MB, 76-slide real-world deck (442 parts, 52 images). 75 slides have
+reference renders at 3000×1687, compared with pixelmatch:
 
 | Metric | Strict mismatch | Structural (non-AA) mismatch |
 |---|---:|---:|
@@ -241,59 +242,60 @@ slides, pixelmatch):
 | p95 | **1.88%** | **1.65%** |
 | Worst | **2.49%** | **2.25%** |
 
-All 75 slides are under 3% strict mismatch. Residual error is dominated by font-file /
-version differences (e.g. Playfair Display SemiBold, Koulen, Bebas), not layout origins.
+All 75 slides are under 3% strict mismatch. Most of the remaining difference comes from
+font files and versions. This is a baseline for one deck, not a guarantee for yours.
 
-| Operation (Bun 1.5, warm) | Time |
+| Operation on the same deck (Bun 1.5, warm) | Time |
 |---|---:|
-| Open 50 MB deck (zip index only) | ~2 ms |
+| Open | ~2 ms |
 | Parse all 76 slides | ~19 ms |
-| Save edited deck (raw-stream reuse) | ~16–20 ms |
+| Save | ~16–20 ms |
 | Scene build + Canvas2D render, all 76 slides at 1280×720 | ~42 ms |
 
-The fidelity scoreboard and Playwright editing harness live in a separate app
-(`apps/harness` in the source repo), not in the published package.
+The deck and reference renders are not distributed. The scoreboard and editing harness
+live in [`apps/harness`](https://github.com/ezra-en/neoxml/tree/main/apps/harness), not in
+the published package.
 
 ## Scope & roadmap
 
 **Working today (v0, pre-release)**
 
-- OPC read/write, lazy inflate, lossless save preserving untouched compressed streams
+- OPC read/write, Zip64 reading, lazy inflate, save that preserves untouched compressed streams
 - PresentationML slide/element model with theme/master/layout inheritance
-- Renderer-agnostic `SlideScene` + measured text layout
+- Renderer-agnostic `SlideScene` with measured text layout
 - Canvas2D renderer (optional subpath)
-- Transform editing with hit-testing, preview, undo/redo, lossless save
+- Transform editing of top-level shapes with hit-testing, preview and undo/redo
 
 **Not yet**
 
-- Transitions and animations (`p:transition`, `p:timing`)
-- Video/audio media, charts, SmartArt, OLE
-- Effects (shadows, glow), pattern fills
-- Inline text editing, element create/delete/duplicate, multi-select, snapping
-- Typed domain-object CRUD API and object-level slide/shape generation
-- WordprocessingML (`.docx`) and SpreadsheetML (`.xlsx`) object models
+| Area | Missing |
+|---|---|
+| Rendering | Charts, SmartArt, OLE, video/audio, transitions/animations, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes |
+| Editing | Inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping |
+| APIs | Typed CRUD domain objects, object-level slide and shape generation |
+| Formats | `.docx` and `.xlsx` object models |
 
 ## Contributing
 
-Contributions are welcome — especially **WordprocessingML** and **SpreadsheetML** support.
-Join the [Discord server](https://discord.gg/tg9ph67zTh) to coordinate, or open an issue/PR.
+Contributions are welcome. Good places to start are rendering coverage for a feature your
+decks use, editing operations, and **WordprocessingML** / **SpreadsheetML** support.
+Join the [Discord server](https://discord.gg/tg9ph67zTh) to coordinate, or open an
+[issue](https://github.com/ezra-en/neoxml/issues) or PR.
+
+From the repository root:
 
 ```bash
 bun install
-bun run test         # 258 unit / fixture / regression tests
+bun run test         # unit / fixture / regression tests
 bun run typecheck    # package + harness
-bun run build        # emits packages/neoxml/dist (ESM + .d.ts)
-bun run inspect path/to/file.pptx   # inspect a deck
-bun run harness      # http://localhost:4870 — presentation / editor harness
+bun run build
+bun run inspect path/to/file.pptx
 ```
-
-Package-only scripts (`cd packages/neoxml`): `bun run test`, `bun run typecheck`,
-`bun run build`, `bun run bench`, `bun run inspect`.
 
 ## Acknowledgements
 
-Standing on the shoulders of [`oxml.js`](https://github.com/jiteshkumawat/oxml.js),
-[`PptxGenJS`](https://github.com/gitbrent/PptxGenJS), Eric White's `OpenXML-SDK-JS`, and
+Prior art that informed this space: [`PptxGenJS`](https://github.com/gitbrent/PptxGenJS),
+[`oxml.js`](https://github.com/jiteshkumawat/oxml.js), Eric White's `OpenXML-SDK-JS`, and
 [`openxml`](https://github.com/rangatia/openxml/tree/master).
 
 ## License
