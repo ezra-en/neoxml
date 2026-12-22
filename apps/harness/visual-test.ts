@@ -107,7 +107,7 @@ const percentile = (values: number[], p: number) => {
 const args = parseArgs(process.argv.slice(2));
 const refDir = resolve(
   args.refDir ??
-    join(import.meta.dir, "../../16-slides-compat/7-visual-harness/public/reference-slides"),
+    join(import.meta.dir, "../../../16-slides-compat/7-visual-harness/public/reference-slides"),
 );
 
 // Map slide number -> reference PNG filename and detect native dimensions.

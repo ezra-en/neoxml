@@ -1,25 +1,19 @@
 {
-  "name": "neoxml-spike",
-  "version": "0.0.0",
+  "name": "neoxml-workspace",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "test": "bun test",
-    "typecheck": "bun run tsc --noEmit",
-    "bench": "bun run bench/bench.ts",
-    "inspect": "bun run scripts/inspect.ts",
-    "harness": "bun run harness/server.ts",
-    "visual": "bun run harness/visual-test.ts",
-    "edit-test": "bun run harness/edit-test.ts"
-  },
-  "devDependencies": {
-    "@types/bun": "latest",
-    "@types/pixelmatch": "^5.2.6",
-    "@types/pngjs": "^6.0.5",
-    "moveable": "^0.53.0",
-    "pixelmatch": "^8.0.0",
-    "playwright": "^1.66.1",
-    "pngjs": "^7.0.0",
-    "typescript": "^5.9.0"
+    "test": "cd packages/neoxml && bun test",
+    "typecheck": "cd packages/neoxml && bun run typecheck && cd ../../apps/harness && bun run typecheck",
+    "build": "cd packages/neoxml && bun run build",
+    "bench": "bun run packages/neoxml/bench/bench.ts",
+    "inspect": "bun run packages/neoxml/scripts/inspect.ts",
+    "harness": "bun run apps/harness/server.ts",
+    "visual": "bun run apps/harness/visual-test.ts",
+    "edit-test": "bun run apps/harness/edit-test.ts"
   }
 }

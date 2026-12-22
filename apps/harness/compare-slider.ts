@@ -167,10 +167,11 @@ export class CompareSlider {
     this.root.setAttribute("aria-valuenow", String(Math.round(value)));
     this.root.classList.toggle("no-reference", !this.referenceVisible);
     this.root.classList.toggle("disabled", !this.enabled);
-    this.root.setAttribute(
-      "aria-disabled",
-      !this.enabled || !this.referenceVisible ? "true" : undefined,
-    );
+    if (!this.enabled || !this.referenceVisible) {
+      this.root.setAttribute("aria-disabled", "true");
+    } else {
+      this.root.removeAttribute("aria-disabled");
+    }
 
     if (!this.referenceVisible) {
       this.after.style.clipPath = "none";

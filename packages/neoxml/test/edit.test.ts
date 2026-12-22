@@ -32,7 +32,7 @@ async function fixtureBytes(name: string): Promise<Uint8Array<ArrayBuffer>> {
 
 const MAHC_PATH = join(
   import.meta.dir,
-  "../../16-slides-compat/MAHC Template (1).pptx",
+  "../../../../16-slides-compat/MAHC Template (1).pptx",
 );
 const mahcExists = await Bun.file(MAHC_PATH).exists();
 
@@ -1372,3 +1372,4 @@ describe("EditableDocument", () => {
     },
   );
 });
+

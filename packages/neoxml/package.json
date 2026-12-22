@@ -1,0 +1,47 @@
+{
+  "name": "neoxml",
+  "version": "0.1.0",
+  "description": "Platform-agnostic Open XML (PresentationML-first) document objects, scene graph, layout and lossless OPC package I/O for the web, Bun and native hosts.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "keywords": [
+    "openxml",
+    "ooxml",
+    "presentationml",
+    "pptx",
+    "powerpoint",
+    "scene-graph",
+    "opc"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./canvas2d": {
+      "types": "./dist/canvas2d.d.ts",
+      "import": "./dist/canvas2d.js"
+    }
+  },
+  "scripts": {
+    "test": "bun test test",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "bun run build",
+    "bench": "bun run bench/bench.ts",
+    "inspect": "bun run scripts/inspect.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}

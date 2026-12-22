@@ -1,9 +1,10 @@
 // Benchmark: bun run bench/bench.ts [path-to-pptx ...]
+import { join } from "node:path";
 import { Presentation } from "../src/index.ts";
 
 const DEFAULT_FIXTURES = [
-  "test/fixtures/transitions.pptx",
-  "../16-slides-compat/MAHC Template (1).pptx",
+  join(import.meta.dir, "../test/fixtures/transitions.pptx"),
+  join(import.meta.dir, "../../../../16-slides-compat/MAHC Template (1).pptx"),
 ];
 
 const paths = process.argv.slice(2);

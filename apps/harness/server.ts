@@ -2,7 +2,7 @@ import index from "./index.html";
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-const ROOT = join(import.meta.dir, "..");
+const ROOT = join(import.meta.dir, "../..");
 const DEFAULT_DECK = join(ROOT, "../16-slides-compat/MAHC Template (1).pptx");
 const DEFAULT_REF_DIR = join(
   ROOT,

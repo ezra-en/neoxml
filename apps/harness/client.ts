@@ -1,11 +1,11 @@
-import { EditableDocument } from "../src/edit/document.ts";
-import type { EditHistoryState, NodeTransformPatch } from "../src/edit/document.ts";
-import { Presentation } from "../src/index.ts";
-import { createCanvasTextMeasurer } from "../src/layout/measure.ts";
-import { renderSlide, type RenderStats } from "../src/render/canvas2d.ts";
-import { ImageStore, collectImageParts } from "../src/render/images.ts";
-import { SceneBuilder } from "../src/scene/build.ts";
-import type { SceneTransform, SlideScene } from "../src/scene/types.ts";
+import { EditableDocument } from "../../packages/neoxml/src/edit/document.ts";
+import type { EditHistoryState, NodeTransformPatch } from "../../packages/neoxml/src/edit/document.ts";
+import { Presentation } from "../../packages/neoxml/src/index.ts";
+import { createCanvasTextMeasurer } from "../../packages/neoxml/src/layout/measure.ts";
+import { renderSlide, type RenderStats } from "../../packages/neoxml/src/render/canvas2d.ts";
+import { ImageStore, collectImageParts } from "../../packages/neoxml/src/render/images.ts";
+import { SceneBuilder } from "../../packages/neoxml/src/scene/build.ts";
+import type { SceneTransform, SlideScene } from "../../packages/neoxml/src/scene/types.ts";
 import { CompareSlider } from "./compare-slider.ts";
 import { EditorOverlay } from "./editor.ts";
 import type { EditorSelectionInfo, ProxyRect } from "./editor.ts";
@@ -109,8 +109,9 @@ const $ = <T extends HTMLElement>(id: string): T => {
 };
 
 const canvas = $<HTMLCanvasElement>("slide-canvas");
-const ctx = canvas.getContext("2d", { alpha: false });
-if (!ctx) throw new Error("2D canvas context unavailable");
+const ctxOrNull = canvas.getContext("2d", { alpha: false });
+if (!ctxOrNull) throw new Error("2D canvas context unavailable");
+const ctx: CanvasRenderingContext2D = ctxOrNull;
 const refImg = $<HTMLImageElement>("ref-img");
 const stage = $<HTMLDivElement>("stage");
 const slideNumInput = $<HTMLInputElement>("slide-num");
@@ -624,7 +625,7 @@ async function saveEditedCopy(download: boolean): Promise<{ bytes: number; ms: n
   const bytes = await editable.save();
   const ms = performance.now() - t0;
   if (download && typeof URL !== "undefined" && typeof document !== "undefined") {
-    const blob = new Blob([bytes], {
+    const blob = new Blob([bytes as unknown as BlobPart], {
       type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
     const url = URL.createObjectURL(blob);

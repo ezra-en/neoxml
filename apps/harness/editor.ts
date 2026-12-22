@@ -10,8 +10,8 @@ import type {
 import type {
   EditableDocument,
   NodeTransformPatch,
-} from "../src/edit/document.ts";
-import type { SceneNode, SceneTransform, SlideScene } from "../src/scene/types.ts";
+} from "../../packages/neoxml/src/edit/document.ts";
+import type { SceneNode, SceneTransform, SlideScene } from "../../packages/neoxml/src/scene/types.ts";
 
 export interface EditorHost {
   getDocument(): EditableDocument | undefined;
@@ -96,9 +96,11 @@ export class EditorOverlay {
       const gesture = this.beginGesture();
       if (!gesture) return;
       const s = this.scaleFactor();
+      const dragX = e.dist[0] ?? 0;
+      const dragY = e.dist[1] ?? 0;
       const patch: NodeTransformPatch = {
-        x: gesture.start.x + e.dist[0] / s,
-        y: gesture.start.y + e.dist[1] / s,
+        x: gesture.start.x + dragX / s,
+        y: gesture.start.y + dragY / s,
         rotation: gesture.start.rotation,
         width: gesture.start.width,
         height: gesture.start.height,
@@ -107,7 +109,7 @@ export class EditorOverlay {
       this.applyPreview(patch);
       // Keep the DOM proxy under the pointer without fighting Moveable's
       // drag-start datas (left/top stay put; translate carries the delta).
-      this.proxy.style.transform = `translate(${e.dist[0]}px, ${e.dist[1]}px) rotate(${gesture.start.rotation}deg)`;
+      this.proxy.style.transform = `translate(${dragX}px, ${dragY}px) rotate(${gesture.start.rotation}deg)`;
     });
     this.moveable.on("dragEnd", (e: OnDragEnd) => {
       void this.endGesture(e.isDrag);
@@ -121,9 +123,11 @@ export class EditorOverlay {
       if (!gesture) return;
       const s = this.scaleFactor();
       const dragDist = e.drag?.dist ?? [0, 0];
+      const dragDistX = dragDist[0] ?? 0;
+      const dragDistY = dragDist[1] ?? 0;
       const patch: NodeTransformPatch = {
-        x: gesture.start.x + dragDist[0] / s,
-        y: gesture.start.y + dragDist[1] / s,
+        x: gesture.start.x + dragDistX / s,
+        y: gesture.start.y + dragDistY / s,
         width: Math.max(1, e.width / s),
         height: Math.max(1, e.height / s),
         rotation: gesture.start.rotation,
@@ -132,7 +136,7 @@ export class EditorOverlay {
       this.applyPreview(patch);
       this.proxy.style.width = `${Math.max(1, e.width)}px`;
       this.proxy.style.height = `${Math.max(1, e.height)}px`;
-      this.proxy.style.transform = `translate(${dragDist[0]}px, ${dragDist[1]}px) rotate(${gesture.start.rotation}deg)`;
+      this.proxy.style.transform = `translate(${dragDistX}px, ${dragDistY}px) rotate(${gesture.start.rotation}deg)`;
     });
     this.moveable.on("resizeEnd", (e: OnResizeEnd) => {
       void this.endGesture(e.isDrag);

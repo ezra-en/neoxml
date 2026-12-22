@@ -30,7 +30,7 @@ function fixturePath(name: string): string {
 
 const MAHC_PATH = join(
   import.meta.dir,
-  "../../16-slides-compat/MAHC Template (1).pptx",
+  "../../../../16-slides-compat/MAHC Template (1).pptx",
 );
 
 async function openFixture(name: string): Promise<Presentation> {
@@ -921,3 +921,4 @@ describe("SceneBuilder on MAHC Template", () => {
     },
   );
 });
+

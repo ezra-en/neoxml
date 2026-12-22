@@ -1,5 +1,5 @@
 node_modules/
 dist/
 *.log
-harness/report/
-harness/report*.json
+apps/harness/report/
+apps/harness/report*.json
