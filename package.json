@@ -1,6 +1,10 @@
 {
   "name": "neoxml-workspace",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ezra-en/neoxml.git"
+  },
   "type": "module",
   "workspaces": [
     "packages/*",

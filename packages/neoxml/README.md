@@ -3,35 +3,45 @@
 </p>
 
 <p align="center">
-  <a href="#license"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" /></a>
+  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" /></a>
   <img alt="zero runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-14b8a6?style=flat-square" />
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white" />
   <img alt="PresentationML first" src="https://img.shields.io/badge/PresentationML-first-8b5cf6?style=flat-square" />
-  <img alt="status: v0.1 pre-release" src="https://img.shields.io/badge/status-v0.1%20pre--release-f59e0b?style=flat-square" />
+  <img alt="status: v0 pre-release" src="https://img.shields.io/badge/status-v0%20pre--release-f59e0b?style=flat-square" />
 </p>
 
 <p align="center">
-  <strong>Read · inspect · modify · lay out · render · save</strong> Open XML documents<br />
-  as platform-agnostic objects — no Office install, no DOM in core, no runtime dependencies.
+  <a href="https://discord.gg/tg9ph67zTh"><img alt="Join our Discord server!" src="https://invidget.switchblade.xyz/tg9ph67zTh" /></a>
 </p>
+
+<p align="center">
+  <strong>Parse · modify · generate · render</strong> Office Open XML files as live, platform-agnostic objects.<br />
+  PresentationML (`.pptx`) today — built for the web, Bun and native hosts. No Office install, no DOM in core, zero runtime dependencies.
+</p>
+
+> [!WARNING]
+> **v0, pre-release.** `neoxml` is not ready for production usage yet — APIs will move as the object model and renderer mature.
 
 <p align="center">
   <a href="#why-neoxml">Why</a> ·
+  <a href="#origin">Origin</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#api-at-a-glance">API</a> ·
   <a href="#fidelity--performance">Fidelity</a> ·
-  <a href="#scope--roadmap">Scope</a>
+  <a href="#scope--roadmap">Scope</a> ·
+  <a href="#contributing">Contributing</a>
 </p>
 
 ---
 
 ## Why neoxml
 
-Most JavaScript `.pptx` tooling is **write-only** — it generates a deck from a script and
-cannot open, inspect, edit or re-render an existing one. `neoxml` is a backend library for
-the other direction: **treat Open XML as live objects**.
+`neoxml` is a dynamic Open XML interface for **reading, inspecting, modifying, generating and
+rendering** Office Open XML documents without an Office install. Most JavaScript `.pptx`
+tooling is **write-only** — it generates a deck from a script and cannot open, inspect, edit
+or re-render an existing one. `neoxml` treats Open XML as **live objects** instead.
 
 | | PptxGenJS | Raw XML / JSZip | Office automation | **neoxml** |
 |---|:---:|:---:|:---:|:---:|
@@ -57,6 +67,31 @@ the other direction: **treat Open XML as live objects**.
   demand; media decodes only when needed; saving reuses raw compressed streams for every
   part you did not touch.
 
+## Origin
+
+> *Originally described as "a reactive interface that allows you to parse, modify, generate
+> and render Office Open XML files (`.pptx`, `.docx`, `.xlsx`)."*
+
+`neoxml` started as a planned Bun fork of [`oxml.js`](https://github.com/jiteshkumawat/oxml.js).
+That library was primarily focused on `.xlsx` and did not support ESM, so a complete rewrite
+made more sense. The API is being rebuilt from scratch, drawing on the hard-won expertise of
+projects that are no longer actively maintained:
+
+- [`PptxGenJS`](https://github.com/gitbrent/PptxGenJS) — by @gitbrent
+- Eric White's `OpenXML-SDK-JS` and its MIT-licensed spiritual successor
+  [`openxml`](https://github.com/rangatia/openxml/tree/master)
+
+**Primary use cases**
+
+- **PPTX file parsing** — open existing decks, resolve theme/master/layout inheritance, inspect slides and elements
+- **PPTX generation & modification** — edit transforms and save back losslessly; object-level generation is on the roadmap
+- **PPTX rendering** — draw from a renderer-agnostic scene graph (Canvas2D today; WebGPU, Skia or native hosts via `SlideScene` JSON)
+
+As the primary use case is **PresentationML**, contributions for **WordprocessingML
+(`.docx`)** and **SpreadsheetML (`.xlsx`)** are greatly appreciated — the OPC package and XML
+layers are already format-agnostic. Hop into the [Discord server](https://discord.gg/tg9ph67zTh)
+if you'd like to help.
+
 ## Architecture
 
 <p align="center">
@@ -72,7 +107,7 @@ the other direction: **treat Open XML as live objects**.
 
 Today **PresentationML (`.pptx`)** is implemented end-to-end. The OPC package and XML
 layers are generic OOXML foundations; WordprocessingML/SpreadsheetML object models and
-layout builders can be added on top (DOCX rendering is not implemented yet).
+layout builders can be added on top (DOCX/XLSX rendering is not implemented yet).
 
 ## Install
 
@@ -81,6 +116,9 @@ npm install neoxml
 # or
 bun add neoxml
 ```
+
+> v0: install from source or a local build (`bun run build` in the workspace) until a
+> release is published.
 
 | Entry | What you get | DOM required |
 |---|---|---|
@@ -219,7 +257,7 @@ The fidelity scoreboard and Playwright editing harness live in a separate app
 
 ## Scope & roadmap
 
-**Working today (v0.1, pre-release)**
+**Working today (v0, pre-release)**
 
 - OPC read/write, lazy inflate, lossless save preserving untouched compressed streams
 - PresentationML slide/element model with theme/master/layout inheritance
@@ -233,24 +271,31 @@ The fidelity scoreboard and Playwright editing harness live in a separate app
 - Video/audio media, charts, SmartArt, OLE
 - Effects (shadows, glow), pattern fills
 - Inline text editing, element create/delete/duplicate, multi-select, snapping
-- Typed domain-object CRUD API (XML transform editing is still the public edit surface)
+- Typed domain-object CRUD API and object-level slide/shape generation
 - WordprocessingML (`.docx`) and SpreadsheetML (`.xlsx`) object models
 
-## Development
+## Contributing
 
-This package lives in the `28-neoxml` Bun workspace. From the workspace root:
+Contributions are welcome — especially **WordprocessingML** and **SpreadsheetML** support.
+Join the [Discord server](https://discord.gg/tg9ph67zTh) to coordinate, or open an issue/PR.
 
 ```bash
 bun install
 bun run test         # 258 unit / fixture / regression tests
 bun run typecheck    # package + harness
 bun run build        # emits packages/neoxml/dist (ESM + .d.ts)
-bun run bench        # core open/parse/save timings
-bun run inspect path/to/file.pptx
+bun run inspect path/to/file.pptx   # inspect a deck
+bun run harness      # http://localhost:4870 — presentation / editor harness
 ```
 
 Package-only scripts (`cd packages/neoxml`): `bun run test`, `bun run typecheck`,
 `bun run build`, `bun run bench`, `bun run inspect`.
+
+## Acknowledgements
+
+Standing on the shoulders of [`oxml.js`](https://github.com/jiteshkumawat/oxml.js),
+[`PptxGenJS`](https://github.com/gitbrent/PptxGenJS), Eric White's `OpenXML-SDK-JS`, and
+[`openxml`](https://github.com/rangatia/openxml/tree/master).
 
 ## License
 

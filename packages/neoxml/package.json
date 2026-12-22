@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Platform-agnostic Open XML (PresentationML-first) document objects, scene graph, layout and lossless OPC package I/O for the web, Bun and native hosts.",
   "license": "MIT",
+  "homepage": "https://github.com/ezra-en/neoxml#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ezra-en/neoxml.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ezra-en/neoxml/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "keywords": [
