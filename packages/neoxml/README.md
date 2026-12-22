@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#why-neoxml">Why</a> ·
-  <a href="#origin">Origin</a> ·
+  <a href="#goals--use-cases">Goals</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -67,25 +67,24 @@ or re-render an existing one. `neoxml` treats Open XML as **live objects** inste
   demand; media decodes only when needed; saving reuses raw compressed streams for every
   part you did not touch.
 
-## Origin
+## Goals & use cases
 
-> *Originally described as "a reactive interface that allows you to parse, modify, generate
-> and render Office Open XML files (`.pptx`, `.docx`, `.xlsx`)."*
-
-`neoxml` started as a planned Bun fork of [`oxml.js`](https://github.com/jiteshkumawat/oxml.js).
-That library was primarily focused on `.xlsx` and did not support ESM, so a complete rewrite
-made more sense. The API is being rebuilt from scratch, drawing on the hard-won expertise of
-projects that are no longer actively maintained:
-
-- [`PptxGenJS`](https://github.com/gitbrent/PptxGenJS) — by @gitbrent
-- Eric White's `OpenXML-SDK-JS` and its MIT-licensed spiritual successor
-  [`openxml`](https://github.com/rangatia/openxml/tree/master)
+`neoxml` is built from scratch for a web-first world where there is no PowerPoint
+licence to lean on and nothing to delegate rendering to. The goal is an open,
+maintainable Open XML engine that keeps documents as live objects — not opaque XML
+or write-only generators.
 
 **Primary use cases**
 
 - **PPTX file parsing** — open existing decks, resolve theme/master/layout inheritance, inspect slides and elements
 - **PPTX generation & modification** — edit transforms and save back losslessly; object-level generation is on the roadmap
 - **PPTX rendering** — draw from a renderer-agnostic scene graph (Canvas2D today; WebGPU, Skia or native hosts via `SlideScene` JSON)
+
+**Non-goals for now**
+
+- No Office install or COM automation
+- No HTML/DOM-as-source-of-truth document model
+- No runtime dependencies in the core
 
 As the primary use case is **PresentationML**, contributions for **WordprocessingML
 (`.docx`)** and **SpreadsheetML (`.xlsx`)** are greatly appreciated — the OPC package and XML
