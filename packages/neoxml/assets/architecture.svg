@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="neoxml architecture layers">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1020"/>
+      <stop offset="1" stop-color="#0b1729"/>
+    </linearGradient>
+    <linearGradient id="topBorder" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1e293b" stroke-width="1" opacity="0.3"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="420" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="420" rx="22" fill="url(#grid)"/>
+  <rect x="0.5" y="0.5" width="1199" height="419" rx="21.5" fill="none" stroke="#1e293b"/>
+
+  <text x="64" y="62" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" letter-spacing="2.4" fill="#7dd3fc">ARCHITECTURE</text>
+  <text x="64" y="94" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="24" font-weight="700" fill="#f8fafc">Four strict layers, one boundary that matters</text>
+
+  <!-- layer 4 -->
+  <rect x="64" y="124" width="760" height="56" rx="12" fill="#101b2e" stroke="#8b5cf6" stroke-opacity="0.55"/>
+  <text x="88" y="148" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#a78bfa">4 · RENDERER BACKEND (OPTIONAL)</text>
+  <text x="88" y="168" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#cbd5e1">neoxml/canvas2d · WebGPU / Skia · Rune or any native host consuming scene JSON</text>
+
+  <!-- layer 3 -->
+  <rect x="64" y="190" width="760" height="56" rx="12" fill="#101b2e" stroke="#2dd4bf" stroke-opacity="0.55"/>
+  <text x="88" y="214" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#5eead4">3 · SCENE GRAPH + LAYOUT</text>
+  <text x="88" y="234" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#cbd5e1">SlideScene: resolved px transforms, paints, text lines, tables, images, groups, warnings</text>
+
+  <!-- layer 2 -->
+  <rect x="64" y="256" width="760" height="56" rx="12" fill="#101b2e" stroke="#60a5fa" stroke-opacity="0.55"/>
+  <text x="88" y="280" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#93c5fd">2 · PLATFORM-AGNOSTIC OBJECTS + EDITS</text>
+  <text x="88" y="300" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#cbd5e1">Presentation · EditableDocument · hitTest · transforms · undo/redo · lossless save</text>
+
+  <!-- layer 1 -->
+  <rect x="64" y="322" width="760" height="56" rx="12" fill="#101b2e" stroke="#fbbf24" stroke-opacity="0.5"/>
+  <text x="88" y="346" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4" fill="#fcd34d">1 · OPC PACKAGE + XML</text>
+  <text x="88" y="366" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#cbd5e1">zip index (+Zip64) · parts · relationships · XML parser/serializer · lazy inflate · raw-byte reuse</text>
+
+  <!-- arrows (upward, OPC -> renderer) -->
+  <g fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M439 187l5-5 5 5"/>
+    <path d="M439 253l5-5 5 5"/>
+    <path d="M439 319l5-5 5 5"/>
+  </g>
+
+  <!-- side notes -->
+  <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif">
+    <rect x="858" y="124" width="278" height="56" rx="12" fill="#0c1628" stroke="#1e293b"/>
+    <text x="878" y="147" font-size="12.5" font-weight="700" fill="#e2e8f0">No DOM in core</text>
+    <text x="878" y="165" font-size="11.5" fill="#7c93ad">core imports no browser globals</text>
+
+    <rect x="858" y="190" width="278" height="56" rx="12" fill="#0c1628" stroke="#1e293b"/>
+    <text x="878" y="213" font-size="12.5" font-weight="700" fill="#e2e8f0">Zero runtime deps</text>
+    <text x="878" y="231" font-size="11.5" fill="#7c93ad">zip, XML, layout, edits in-package</text>
+
+    <rect x="858" y="256" width="278" height="56" rx="12" fill="#0c1628" stroke="#1e293b"/>
+    <text x="878" y="279" font-size="12.5" font-weight="700" fill="#e2e8f0">Lazy + lossless</text>
+    <text x="878" y="297" font-size="11.5" fill="#7c93ad">decode on demand · untouched parts raw</text>
+
+    <rect x="858" y="322" width="278" height="56" rx="12" fill="#0c1628" stroke="#1e293b"/>
+    <text x="878" y="345" font-size="12.5" font-weight="700" fill="#e2e8f0">Same code everywhere</text>
+    <text x="878" y="363" font-size="11.5" fill="#7c93ad">browser · Bun/Node · native hosts</text>
+  </g>
+</svg>

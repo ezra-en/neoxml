@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="neoxml — Open XML as objects, not just files.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1020"/>
+      <stop offset="0.55" stop-color="#0c1528"/>
+      <stop offset="1" stop-color="#0a1a2c"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="0.5" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="cardTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12233b"/>
+      <stop offset="1" stop-color="#0d1a2d"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1e293b" stroke-width="1" opacity="0.35"/>
+    </pattern>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="26" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="340" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="22" fill="url(#grid)"/>
+  <circle cx="1080" cy="40" r="150" fill="#2563eb" opacity="0.14" filter="url(#glow)"/>
+  <circle cx="700" cy="330" r="130" fill="#14b8a6" opacity="0.10" filter="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="1199" height="339" rx="21.5" fill="none" stroke="#1e293b"/>
+
+  <!-- left: wordmark -->
+  <text x="72" y="78" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" letter-spacing="2.6" fill="#7dd3fc">OPEN XML ENGINE FOR WEB + NATIVE</text>
+  <text x="70" y="164" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="92" font-weight="800" letter-spacing="-3" fill="#f8fafc">neoxml</text>
+  <circle cx="404" cy="157" r="7" fill="url(#accent)"/>
+  <text x="72" y="210" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="24" font-weight="500" fill="#cbd5e1">Open XML as objects, not just files.</text>
+  <text x="72" y="240" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15.5" fill="#94a3b8">Read · inspect · modify · lay out · render · save — zero runtime deps.</text>
+
+  <!-- pills -->
+  <g font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600">
+    <rect x="72" y="270" width="62" height="30" rx="15" fill="#0f2338" stroke="#1e40af"/>
+    <text x="103" y="289" text-anchor="middle" fill="#93c5fd">MIT</text>
+
+    <rect x="144" y="270" width="128" height="30" rx="15" fill="#0f2338" stroke="#115e59"/>
+    <text x="208" y="289" text-anchor="middle" fill="#5eead4">0 runtime deps</text>
+
+    <rect x="282" y="270" width="172" height="30" rx="15" fill="#0f2338" stroke="#5b21b6"/>
+    <text x="368" y="289" text-anchor="middle" fill="#c4b5fd">PresentationML-first</text>
+
+    <rect x="464" y="270" width="190" height="30" rx="15" fill="#0f2338" stroke="#334155"/>
+    <text x="559" y="289" text-anchor="middle" fill="#cbd5e1">lossless OPC round-trip</text>
+  </g>
+
+  <!-- right: layer stack -->
+  <g transform="translate(0,0)">
+    <rect x="742" y="226" width="372" height="62" rx="14" fill="#0d1a2d" stroke="#1e3a5f"/>
+    <circle cx="768" cy="257" r="6" fill="#60a5fa"/>
+    <text x="786" y="253" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0">OPC package + XML</text>
+    <text x="786" y="273" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#7c93ad">zip · parts · rels · lazy inflate</text>
+
+    <rect x="756" y="170" width="372" height="62" rx="14" fill="#0e1d33" stroke="#1d4ed8" stroke-opacity="0.55"/>
+    <circle cx="782" cy="201" r="6" fill="#2dd4bf"/>
+    <text x="800" y="197" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0">Document objects + edits</text>
+    <text x="800" y="217" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#7c93ad">Presentation · EditableDocument · undo/redo</text>
+
+    <rect x="770" y="114" width="372" height="62" rx="14" fill="#0f1d35" stroke="#7c3aed" stroke-opacity="0.6"/>
+    <circle cx="796" cy="145" r="6" fill="#a78bfa"/>
+    <text x="814" y="141" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#e2e8f0">SlideScene</text>
+    <text x="814" y="161" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#7c93ad">platform-agnostic px scene graph + layout</text>
+
+    <rect x="784" y="54" width="372" height="62" rx="14" fill="url(#cardTop)" stroke="url(#accent)" stroke-width="1.4"/>
+    <circle cx="810" cy="85" r="6" fill="#fbbf24"/>
+    <text x="828" y="81" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f8fafc">Renderers (optional)</text>
+    <text x="828" y="101" font-family="Inter, 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" fill="#94a3b8">Canvas2D · WebGPU · Skia · Rune / native</text>
+  </g>
+</svg>
