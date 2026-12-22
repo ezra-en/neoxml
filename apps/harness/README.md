@@ -41,29 +41,14 @@ Fixtures are **not distributed** with the repository. Point the harness at your 
 - `--ref-dir <dir>` for reference PNGs named `<prefix>-<slide>.png` (the default prefix matches the original reference deck; see `referenceName()` in `client.ts`)
 - `--slides 2,16 --skip-perf --out apps/harness/report-smoke.json` for a quick visual smoke test
 
-The baseline numbers above were measured on a private 76-slide deck (50 MB, 442 parts, 52 images) with 75 reference PNGs at 3000×1687 (slide 76 has no reference).
-
-## Current baseline
-
-Native 3000×1687, 75 compared slides:
-
-| Metric | Strict | Structural (non-AA) |
-|---|---|---|
-| Mean | **0.58%** | **0.41%** |
-| Median | **0.39%** | **0.21%** |
-| p95 | **1.88%** | **1.65%** |
-| Worst | **2.49%** (#48 Playfair) | **2.25%** (#48) |
-| < 1% | 65 / 75 | 68 / 75 |
-| < 3% | 75 / 75 | 75 / 75 |
-
-AA/subpixel-tolerant mean: **0.17%**. Worst structural: #48 2.3% (Playfair Display SemiBold version), #63 1.7%, #16 1.7% (Koulen), #13 1.6%, #50 1.4%, #62 1.4%. Residual is dominated by font-file/version advance + ink differences, not layout origins.
-
-Perf (1280×720, Bun browser): 76 slides scene + render **~42 ms** warm (~1,700 slides/s, avg ~0.55 ms/slide); core open ~2 ms, parse all slides ~20 ms, save ~16 ms. Cold first slide ~330 ms (fetch 50 MB + fonts dominate).
+The scoreboard reports strict and structural (non-AA) mismatch per slide in
+`report.json`; no private-deck baselines are published. Public benchmark fixtures and
+methodology are planned in [`../../docs/benchmarks.md`](../../docs/benchmarks.md).
 
 ## Editing / UI verification
 
-- `bun run edit-test`: PASS — canvas-click selection, real Moveable drag (pointer delta matched to scene px), SE-handle resize, Ctrl+Z/Ctrl+Shift+Z, API rotation/resize, preview semantics, save (~50.86 MB deck).
-- UI checks: compare slider drag/click/keyboard/clip paths, lazy thumbnails (76), active thumbnail sync, slide 76 no-reference handling, details open/Esc close.
+- `bun run edit-test`: PASS — canvas-click selection, real Moveable drag (pointer delta matched to scene px), SE-handle resize, Ctrl+Z/Ctrl+Shift+Z, API rotation/resize, preview semantics, full-deck save.
+- UI checks: compare slider drag/click/keyboard/clip paths, lazy thumbnails, active thumbnail sync, no-reference slide handling, details open/Esc close.
 - Library tests: `bun run test` (258 pass); `bun run typecheck` clean.
 
 ## Fidelity history (native scoreboard unless noted)

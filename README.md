@@ -29,7 +29,7 @@
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#workspace">Workspace</a> ·
-  <a href="#fidelity--performance">Fidelity</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
   <a href="#contributing">Contributing</a> ·
   <a href="./packages/neoxml/README.md"><strong>Library docs →</strong></a> ·
   <a href="./apps/harness/README.md"><strong>Harness docs →</strong></a>
@@ -185,28 +185,20 @@ bun run edit-test             # Playwright Moveable editing flow
 > `harness`, `visual` and `edit-test` expect them, and tests that need the deck are
 > skipped or may not run without it.
 
-## Fidelity & performance
+## Benchmarks
 
-Measured on one 50 MB, 76-slide real-world deck (442 parts, 52 images). 75 slides have
-reference renders at 3000×1687, compared with pixelmatch:
+A **public benchmark suite** is in progress — see [`docs/benchmarks.md`](./docs/benchmarks.md)
+for the plan: license-clean fixtures from public corpora and deterministic synthetic decks,
+Bun + Chromium performance runs, render fidelity scoring, and round-trip preservation checks.
+No private-deck numbers are published.
 
-| Metric | Strict mismatch | Structural (non-AA) mismatch |
-|---|---:|---:|
-| Mean | **0.58%** | **0.41%** |
-| Median | **0.39%** | **0.21%** |
-| p95 | **1.88%** | **1.65%** |
-| Worst | **2.49%** | **2.25%** |
+Until it lands, the README makes no performance or fidelity claims. The dev harness in
+`apps/harness` can score any deck you supply:
 
-All 75 slides are under 3% strict mismatch. Most of the remaining difference comes from
-font files and versions. This is a baseline for one deck, not a guarantee for yours:
-decks that use unsupported features will differ more.
-
-| Operation on the same deck (Bun 1.5, warm) | Time |
-|---|---:|
-| Open | ~2 ms |
-| Parse all 76 slides | ~19 ms |
-| Save | ~16–20 ms |
-| Scene build + Canvas2D render, all 76 slides at 1280×720 | ~42 ms |
+```bash
+bun run harness                                  # DECK_PATH=/path/to/deck.pptx
+bun run visual --deck path/to/deck.pptx --ref-dir path/to/references
+```
 
 ## Status
 

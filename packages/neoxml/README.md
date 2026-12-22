@@ -30,7 +30,7 @@
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#api-at-a-glance">API</a> ·
-  <a href="#fidelity--performance">Fidelity</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
   <a href="#scope--roadmap">Scope</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -230,31 +230,17 @@ radial fills; images with crop and `alphaModFix` opacity; tables with grid sizin
 auto-grow; groups and connectors; rich text (runs, wrapping, hyphen breaks, justification,
 bullets, vertical anchors, `normAutofit`); position, rotation and flip.
 
-## Fidelity & performance
+## Benchmarks
 
-Measured on one 50 MB, 76-slide real-world deck (442 parts, 52 images). 75 slides have
-reference renders at 3000×1687, compared with pixelmatch:
+A public benchmark suite is in progress — see
+[`docs/benchmarks.md`](https://github.com/ezra-en/neoxml/blob/main/docs/benchmarks.md) for
+the plan: license-clean public corpora plus deterministic synthetic decks, Bun and
+Chromium performance runs, render fidelity scoring and round-trip preservation checks.
+No private-deck numbers are published here.
 
-| Metric | Strict mismatch | Structural (non-AA) mismatch |
-|---|---:|---:|
-| Mean | **0.58%** | **0.41%** |
-| Median | **0.39%** | **0.21%** |
-| p95 | **1.88%** | **1.65%** |
-| Worst | **2.49%** | **2.25%** |
-
-All 75 slides are under 3% strict mismatch. Most of the remaining difference comes from
-font files and versions. This is a baseline for one deck, not a guarantee for yours.
-
-| Operation on the same deck (Bun 1.5, warm) | Time |
-|---|---:|
-| Open | ~2 ms |
-| Parse all 76 slides | ~19 ms |
-| Save | ~16–20 ms |
-| Scene build + Canvas2D render, all 76 slides at 1280×720 | ~42 ms |
-
-The deck and reference renders are not distributed. The scoreboard and editing harness
-live in [`apps/harness`](https://github.com/ezra-en/neoxml/tree/main/apps/harness), not in
-the published package.
+The scoreboard and editing harness live in
+[`apps/harness`](https://github.com/ezra-en/neoxml/tree/main/apps/harness), not in the
+published package; they can score any deck you supply.
 
 ## Scope & roadmap
 
