@@ -1,0 +1,16 @@
+{
+  "name": "neoxml-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch": "bun run fetch-fixtures.ts",
+    "corpus": "bun run corpus-run.ts",
+    "test": "bun test corpus.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}

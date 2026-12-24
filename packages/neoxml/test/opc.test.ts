@@ -251,6 +251,25 @@ describe("zip / writer primitives", () => {
     expect(zip.entries.length).toBeGreaterThan(0);
   });
 
+  test("openZip tolerates trailing bytes after the EOCD record", async () => {
+    const data = new TextEncoder().encode("hello");
+    const zipBytes = writeZip([
+      {
+        name: "hello.txt",
+        method: 0,
+        crc32: crc32(data),
+        uncompressedSize: data.byteLength,
+        compressedData: data,
+      },
+    ]);
+    const withTrailing = new Uint8Array(zipBytes.byteLength + 1);
+    withTrailing.set(zipBytes);
+    withTrailing[zipBytes.byteLength] = 0x0a;
+    const zip = openZip(withTrailing);
+    expect(zip.entries.length).toBe(1);
+    expect(await zip.text("hello.txt")).toBe("hello");
+  });
+
   test("read rejects unsupported methods / encrypted entries with name + method", async () => {
     const raw = new Uint8Array([1, 2, 3]);
     const bytes = writeZip([

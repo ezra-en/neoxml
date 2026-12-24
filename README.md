@@ -187,18 +187,31 @@ bun run edit-test             # Playwright Moveable editing flow
 
 ## Benchmarks
 
-A **public benchmark suite** is in progress — see [`docs/benchmarks.md`](./docs/benchmarks.md)
-for the plan: license-clean fixtures from public corpora and deterministic synthetic decks,
-Bun + Chromium performance runs, render fidelity scoring, and round-trip preservation checks.
-No private-deck numbers are published.
-
-Until it lands, the README makes no performance or fidelity claims. The dev harness in
-`apps/harness` can score any deck you supply:
+A **public starter corpus and test harness** now live in [`benchmarks/`](./benchmarks/README.md):
+**49 license-clean OOXML fixtures (18.47 MB)** from the Open XML SDK, Apache POI, docx4j,
+python-pptx/docx, ClosedXML, MIT workbooks/games, StrongWind protection samples and the
+CC0 `Mouse Swift` game. The harness opens, parses, builds scenes, edits, saves, verifies
+untouched parts keep their raw compressed bytes, and re-opens the result.
 
 ```bash
-bun run harness                                  # DECK_PATH=/path/to/deck.pptx
-bun run visual --deck path/to/deck.pptx --ref-dir path/to/references
+bun run corpus         # run the starter corpus -> benchmarks/results/corpus.{json,md}
+bun run test:corpus    # bun:test wrapper
+bun run fetch:fixtures # re-download/verify fixtures if absent
 ```
+
+Current starter-kit result: **47 ok, 2 expected unsupported (encrypted), 0 fail**. The run
+already caught a real-world quirk: `poi/how-we-refactor.pptx` has a trailing byte after
+its ZIP EOCD, which `openZip` now tolerates.
+
+The full **public benchmark plan** (synthetic deterministic decks, Bun + Chromium
+performance runs, fidelity scoring, round-trip preservation sweep) is in
+[`docs/benchmarks.md`](./docs/benchmarks.md); fixture research and license tiers are in
+[`docs/research/difficult-ooxml.md`](./docs/research/difficult-ooxml.md). No private-deck
+performance or fidelity numbers are published.
+
+The dev harness in `apps/harness` can still score any deck you supply:
+`bun run harness` (`DECK_PATH=/path/to/deck.pptx`) and
+`bun run visual --deck path/to/deck.pptx --ref-dir path/to/references`.
 
 ## Status
 

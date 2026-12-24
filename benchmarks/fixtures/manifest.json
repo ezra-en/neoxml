@@ -1,0 +1,648 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "openxml-sdk/strict01.docx",
+      "path": "vendored/openxml-sdk/strict01.docx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/Strict01.docx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "ISO Strict WordprocessingML package; same content as Complex01 in Strict form",
+      "bytes": 831961,
+      "sha256": "60697d46b7ec6e23cd50cf63d66d6866c964453cb6962f729cebffca6d0b803f"
+    },
+    {
+      "id": "openxml-sdk/complex01.docx",
+      "path": "vendored/openxml-sdk/complex01.docx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/Complex01.docx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Complex Word doc: charts, SmartArt, embedded xlsx, comments, footnotes",
+      "bytes": 847839,
+      "sha256": "d75bb3978e5cbbbd251c2cd1f4c4f123e7c3253292757f203418b8bfdf79ee2c"
+    },
+    {
+      "id": "openxml-sdk/3dtestdot.pptx",
+      "path": "vendored/openxml-sdk/3dtestdot.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/3dtestdot.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "3D shapes/content presentation",
+      "bytes": 543113,
+      "sha256": "7a19235691c6b0c67e0c2aae34aace7442f93730ee112351c9bcbf005a7cee7f"
+    },
+    {
+      "id": "openxml-sdk/o09-performance.pptx",
+      "path": "vendored/openxml-sdk/o09-performance.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/o09_Performance_typical.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Typical Office performance deck",
+      "bytes": 1517471,
+      "sha256": "7b24556c2bc71b59f2e25574a25e416a99f20f99e0a62b676ea5bf061def805f"
+    },
+    {
+      "id": "openxml-sdk/animation.pptx",
+      "path": "vendored/openxml-sdk/animation.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/animation.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Slide timing/animation XML",
+      "bytes": 100209,
+      "sha256": "b81bda36d34258d78329187df6beb99d12bba5a3bd25e7a51506ede016a72191"
+    },
+    {
+      "id": "openxml-sdk/mcppt.pptx",
+      "path": "vendored/openxml-sdk/mcppt.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/mcppt.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Markup Compatibility / AlternateContent in PresentationML",
+      "bytes": 30807,
+      "sha256": "a2f6471c8eb640ad15044315aa31f88dc9cffedea7722f3265f586c544f190d6"
+    },
+    {
+      "id": "openxml-sdk/presentation.potx",
+      "path": "vendored/openxml-sdk/presentation.potx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/Presentation.potx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Presentation template (.potx)",
+      "bytes": 39917,
+      "sha256": "d568b9baf92286baadf73febbae7864535ca3f317084a536a4ddc3d59102cae9"
+    },
+    {
+      "id": "openxml-sdk/photo-album3.pptx",
+      "path": "vendored/openxml-sdk/photo-album3.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/Photo Album3.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "ISO Strict PresentationML photo album",
+      "bytes": 144107,
+      "sha256": "9d6fe63f940b267a601629deb7b4a3cd7a092a2c0c12d0714d49e8c752456474"
+    },
+    {
+      "id": "openxml-sdk/smartart-orgchart-3d.pptx",
+      "path": "vendored/openxml-sdk/smartart-orgchart-3d.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/SmartArt_OrgChart1_3D+Animation (Fly In, by level one by one).pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "SmartArt org chart + vibrancy effects + animation",
+      "bytes": 83320,
+      "sha256": "0c63c0eb04343397b8f367470a4b82988d27fd656a98749c875be154db81c43d"
+    },
+    {
+      "id": "openxml-sdk/chart-3d-column.pptx",
+      "path": "vendored/openxml-sdk/chart-3d-column.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/Chart_3D (Column).pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "3D column chart",
+      "bytes": 73518,
+      "sha256": "2b3d57ce8fe0409a214c98c6158dfa647c231e0dd7cb9c9cea80b4100b15fbeb"
+    },
+    {
+      "id": "openxml-sdk/ink2.pptx",
+      "path": "vendored/openxml-sdk/ink2.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/Ink2.pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Ink drawing parts",
+      "bytes": 62981,
+      "sha256": "b506c11a3aaa21f5dfb11350fc0ab259c343aba0974819c8974e73935a4b6460"
+    },
+    {
+      "id": "poi/ppt-with-attachments.pptm",
+      "path": "vendored/poi/ppt-with-attachments.pptm",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/PPTWithAttachments.pptm",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Macro-enabled deck with OLE/XLS/DOC/XLSX attachments",
+      "bytes": 235317,
+      "sha256": "c8f9621c78c6d46fe5e6dfcdb28b9f033bc531934843ecf81e1c3e198e8627da"
+    },
+    {
+      "id": "poi/embedded-video.pptx",
+      "path": "vendored/poi/embedded-video.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/EmbeddedVideo.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Embedded MP4 video + trigger",
+      "bytes": 201418,
+      "sha256": "7940e3b1a339db11f00b65399a2fe77e0e85a5da3a30ac8d6c8a0a77527b2ab2"
+    },
+    {
+      "id": "poi/smartart.pptx",
+      "path": "vendored/poi/smartart.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/SmartArt.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "SmartArt diagram",
+      "bytes": 41382,
+      "sha256": "b97e4c6d2ee1dd4094f50f9043820610268dd452d7717c537f5456636adcc353"
+    },
+    {
+      "id": "poi/bar-chart.pptx",
+      "path": "vendored/poi/bar-chart.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/bar-chart.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Bar chart + embedded XLSX",
+      "bytes": 44410,
+      "sha256": "79e1d218bfb2903e8dc8425a6b1997d9c1976f5a5f025bada85b0c47b5777969"
+    },
+    {
+      "id": "poi/pie-chart.pptx",
+      "path": "vendored/poi/pie-chart.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/pie-chart.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Pie chart + embedded XLSX",
+      "bytes": 55297,
+      "sha256": "3b6404b59b24cb79fbb91fc2e92bd8b80cdc340aeed71a1ec1e267db0d8ad444"
+    },
+    {
+      "id": "poi/chart-picture-bg.pptx",
+      "path": "vendored/poi/chart-picture-bg.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/chart-picture-bg.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Chart with picture background",
+      "bytes": 651648,
+      "sha256": "97bad7041fa5f23408eea513cd85bf7fed47a8ba218d8791a59be14cb53fdaa5"
+    },
+    {
+      "id": "poi/custom-geo.pptx",
+      "path": "vendored/poi/custom-geo.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/customGeo.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Custom geometry shapes",
+      "bytes": 1046067,
+      "sha256": "9baa7f4554cbaddfcebcc431432268ea34f20c02787172bb0a7d12d640e7e84f"
+    },
+    {
+      "id": "poi/how-we-refactor.pptx",
+      "path": "vendored/poi/how-we-refactor.pptx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/ca.ubc.cs.people_~emhill_presentations_HowWeRefactor.pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Animation-heavy real presentation (38 animations, 15 motion paths)",
+      "bytes": 2059644,
+      "sha256": "54ef61cc914b0bb017f70eabe956a3e25948172ba989772dcfd6a69c2ad1620e"
+    },
+    {
+      "id": "poi/chartex.docx",
+      "path": "vendored/poi/chartex.docx",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/test-data/document/chartex.docx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Extended charts (chartex) Word document",
+      "bytes": 133304,
+      "sha256": "5d7f0ca9aa26d0244eedbc8ff862f08910689ec3848a036c622b17d56a290b57"
+    },
+    {
+      "id": "docx4j/strict-ole-object.docx",
+      "path": "vendored/docx4j/strict-ole-object.docx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/strict/strict-ole-object.docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "ISO Strict Word document with embedded OLE object",
+      "bytes": 139427,
+      "sha256": "6801a7605a68c2a39fcf8b68b05f3d1f14973f0738034f5c8ae75e41a78b91a1"
+    },
+    {
+      "id": "docx4j/strict-smartart.docx",
+      "path": "vendored/docx4j/strict-smartart.docx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/strict/strict-smartart.docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "ISO Strict Word document with SmartArt",
+      "bytes": 22416,
+      "sha256": "773cfbd03e80502ac25a1273522f61f15f5508163151a2286f26781eeb7e2e7a"
+    },
+    {
+      "id": "docx4j/strict-math.docx",
+      "path": "vendored/docx4j/strict-math.docx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/strict/strict-math.docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "ISO Strict Word document with OMML math",
+      "bytes": 13754,
+      "sha256": "ab7b91701cfb3b069b287d2ad1c47493b4c0f94820fe79559606d7c555586f35"
+    },
+    {
+      "id": "docx4j/strict-chart.docx",
+      "path": "vendored/docx4j/strict-chart.docx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/strict/strict-chart.docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "ISO Strict Word document with chart",
+      "bytes": 36691,
+      "sha256": "5e25609a5a5dbf83981ac3ad2549121f51aa8448a5b26be21dd3904a1c9c8132"
+    },
+    {
+      "id": "docx4j/tracked-changes-equations.docx",
+      "path": "vendored/docx4j/tracked-changes-equations.docx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/tracked-changes-equations.docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Tracked insert/delete revisions inside equations",
+      "bytes": 17241,
+      "sha256": "bb9e7b6325ce5fa89fadb4b08b8849e05257c93d0d03a259c13a418f195e385b"
+    },
+    {
+      "id": "docx4j/waterfall.pptx",
+      "path": "vendored/docx4j/waterfall.pptx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-core-tests/src/test/resources/charts/waterfall.pptx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Waterfall chart presentation",
+      "bytes": 62064,
+      "sha256": "39a84e811e72ff16dc69bb0af2caefc147dd2a70913ed7b78f3f5fd6f0bec419"
+    },
+    {
+      "id": "docx4j/smartart-basic-block-list.pptx",
+      "path": "vendored/docx4j/smartart-basic-block-list.pptx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-chart-render/src/test/resources/smartart/basic-block-list--hier5.pptx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "SmartArt basic block list",
+      "bytes": 44486,
+      "sha256": "3ad14c7afc90dbf0f9fc1541087cf460a502862c73d50f1bbb3a251f7379b975"
+    },
+    {
+      "id": "python-pptx/cht-charts.pptx",
+      "path": "vendored/python-pptx/cht-charts.pptx",
+      "url": "https://raw.githubusercontent.com/scanny/python-pptx/master/features/steps/test_files/cht-charts.pptx",
+      "source": "scanny/python-pptx",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Chart exercise deck",
+      "bytes": 77751,
+      "sha256": "fce05dd2945e8566865a62b48e122e4d2be51f7ca55b124f9bd6821a50819218"
+    },
+    {
+      "id": "python-pptx/shp-embedded-xlsx.xlsx",
+      "path": "vendored/python-pptx/shp-embedded-xlsx.xlsx",
+      "url": "https://raw.githubusercontent.com/scanny/python-pptx/master/features/steps/test_files/shp-embedded-xlsx.xlsx",
+      "source": "scanny/python-pptx",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Workbook embedded in a python-pptx test package",
+      "bytes": 8250,
+      "sha256": "d02337df9dac39d8dd46a43db683cef65ac8395e8851480ff05ea1c668197ba4"
+    },
+    {
+      "id": "python-docx/par-hyperlinks.docx",
+      "path": "vendored/python-docx/par-hyperlinks.docx",
+      "url": "https://raw.githubusercontent.com/python-openxml/python-docx/master/features/steps/test_files/par-hyperlinks.docx",
+      "source": "python-openxml/python-docx",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Hyperlink paragraphs",
+      "bytes": 12385,
+      "sha256": "206539619eb347b1cd5b3fe88031cc18327accfe5d34a886f3d9120115f6bdad"
+    },
+    {
+      "id": "python-docx/hdr-header-footer.docx",
+      "path": "vendored/python-docx/hdr-header-footer.docx",
+      "url": "https://raw.githubusercontent.com/python-openxml/python-docx/master/features/steps/test_files/hdr-header-footer.docx",
+      "source": "python-openxml/python-docx",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Header/footer variants",
+      "bytes": 18079,
+      "sha256": "5a4cb270680d1365688073e4816be98c2ab1a7ba2921d86cb3efadca97a72d27"
+    },
+    {
+      "id": "closedxml/all-shapes.xlsx",
+      "path": "vendored/closedxml/all-shapes.xlsx",
+      "url": "https://raw.githubusercontent.com/ClosedXML/ClosedXML/develop/ClosedXML.Tests/Resource/TryToLoad/AllShapes.xlsx",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Drawing shapes workbook",
+      "bytes": 18773,
+      "sha256": "0825843c36e586a7d012a8e1612020a9f008eb67f6693121aa9c06aa8682a046"
+    },
+    {
+      "id": "closedxml/file-with-button.xlsm",
+      "path": "vendored/closedxml/file-with-button.xlsm",
+      "url": "https://raw.githubusercontent.com/ClosedXML/ClosedXML/develop/ClosedXML.Tests/Resource/TryToLoad/FileWithButton.xlsm",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Button control workbook",
+      "bytes": 11795,
+      "sha256": "9ebbdd73078e8b1e6d5bbd82d3261a4b28c086ba2bacc0662d0a054f13986ef4"
+    },
+    {
+      "id": "closedxml/load-pivot-tables.xlsx",
+      "path": "vendored/closedxml/load-pivot-tables.xlsx",
+      "url": "https://raw.githubusercontent.com/ClosedXML/ClosedXML/develop/ClosedXML.Tests/Resource/TryToLoad/LoadPivotTables.xlsx",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "PivotTable definitions and caches",
+      "bytes": 19191,
+      "sha256": "f0f762154189a6ecf425ca9c409ba5a8ea0dfc912a682965d2ad6543576eb33c"
+    },
+    {
+      "id": "mit-excel/sba-model.xlsx",
+      "path": "vendored/mit-excel/sba-model.xlsx",
+      "url": "https://raw.githubusercontent.com/proformaplan/sba-5yr-financial-model-excel/main/samples/proformaplan-sample-hvac-785k-redacted.xlsx",
+      "source": "proformaplan/sba-5yr-financial-model-excel",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Redacted SBA 5-year financial model; 1,938 formulas across 7 sheets",
+      "bytes": 36163,
+      "sha256": "8cee21b11559a4f9634d96309db5c155ba501d20fcd84aaaff7a69be217bbfd5"
+    },
+    {
+      "id": "mit-excel/costco-three-statement.xlsx",
+      "path": "vendored/mit-excel/costco-three-statement.xlsx",
+      "url": "https://raw.githubusercontent.com/Cesium1377/financial-modeling/main/model/Costco_Three_Statement_Model.xlsx",
+      "source": "Cesium1377/financial-modeling",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Three-statement + DCF + sensitivity model, 805 formulas",
+      "bytes": 46097,
+      "sha256": "08ec712b287a12eaafc48833b10f8a7805ebc79da5d8ee3156da9875ffdd290e"
+    },
+    {
+      "id": "mit-excel/vibexcel-sudoku.xlsx",
+      "path": "vendored/mit-excel/vibexcel-sudoku.xlsx",
+      "url": "https://raw.githubusercontent.com/sleetdrop/vibexcel/main/Sudoku/sudoku.xlsx",
+      "source": "sleetdrop/vibexcel",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Formula-only Sudoku; 13 sheets, 4,314 array-formula cells, LET/LAMBDA",
+      "bytes": 232792,
+      "sha256": "1de172cba70d6d784eaa3ac77280d40d272bd0f86a9ffa4f863d9eb14d80e852"
+    },
+    {
+      "id": "mit-excel/vibexcel-hanoi.xlsx",
+      "path": "vendored/mit-excel/vibexcel-hanoi.xlsx",
+      "url": "https://raw.githubusercontent.com/sleetdrop/vibexcel/main/Hanoi/hanoi.xlsx",
+      "source": "sleetdrop/vibexcel",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Formula-only Towers of Hanoi; 3 sheets, 980 formulas",
+      "bytes": 32381,
+      "sha256": "e3db89a76884a79f2a224c5ae11443ff9326420a8845ae917ddb7995f875bd71"
+    },
+    {
+      "id": "mit-excel/tetris-in-excel.xlsm",
+      "path": "vendored/mit-excel/tetris-in-excel.xlsm",
+      "url": "https://raw.githubusercontent.com/InvisibleRain/Tetris-in-Excel/master/Tetris.xlsm",
+      "source": "InvisibleRain/Tetris-in-Excel",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Tetris with VBA + ActiveX controls",
+      "bytes": 58222,
+      "sha256": "d51145f7824b308badb8e8ed90ca1289ce453fabff51a0e6b9f1216a8e455d6a"
+    },
+    {
+      "id": "mit-excel/tetris-in-excel.ods",
+      "path": "vendored/mit-excel/tetris-in-excel.ods",
+      "url": "https://raw.githubusercontent.com/InvisibleRain/Tetris-in-Excel/master/Tetris.ods",
+      "source": "InvisibleRain/Tetris-in-Excel",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Same Tetris game in OpenDocument format (ODF zip)",
+      "bytes": 22043,
+      "sha256": "a45b2f9e4d35a7b1ffd9f2f09befddbb58d6c41e0f9221231084939666733355"
+    },
+    {
+      "id": "mit-excel/minesweeper.xlsm",
+      "path": "vendored/mit-excel/minesweeper.xlsm",
+      "url": "https://raw.githubusercontent.com/mcfarley1/minesweeper/main/Minesweeper.xlsm",
+      "source": "mcfarley1/minesweeper",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Minesweeper with VBA + ActiveX",
+      "bytes": 49720,
+      "sha256": "b3edebe6674cee40c50c41f765eda9b600defe46a11529df51da7ab6385c6be5"
+    },
+    {
+      "id": "mit-excel/sunjianzhi-2048.xlsm",
+      "path": "vendored/mit-excel/sunjianzhi-2048.xlsm",
+      "url": "https://raw.githubusercontent.com/SUNJIANZHI/Excel-Game/master/2048.xlsm",
+      "source": "SUNJIANZHI/Excel-Game",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "VBA + ActiveX 2048 game",
+      "bytes": 29453,
+      "sha256": "fd988e08be9187d417d9842398aee9637d4a7ad2e6b5b1b7a7cab2a117608b84"
+    },
+    {
+      "id": "mit-excel/snake-game.xlsb",
+      "path": "vendored/mit-excel/snake-game.xlsb",
+      "url": "https://raw.githubusercontent.com/zq99/snake-game-excel-vba/master/SnakeGameDemo.xlsb",
+      "source": "zq99/snake-game-excel-vba",
+      "license": "MIT",
+      "expect": "ok",
+      "notes": "Binary .xlsb workbook with VBA",
+      "bytes": 59555,
+      "sha256": "fbb71c9d990ef479ec9b429cba4cc1971f7169cca94f1b6e902f3008b5cf7d28"
+    },
+    {
+      "id": "strongwind/encrypted.xlsx",
+      "path": "vendored/strongwind/encrypted.xlsx",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/tests/corpus/encrypted/58616.xlsx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expect": "unsupported",
+      "notes": "Encrypted workbook (OLE/CFB container, not a ZIP); documented password in repo manifest",
+      "bytes": 125952,
+      "sha256": "32613e96db73590cb63c9194e5b1190ba7eb4552f4638afecd584dfd5931988f"
+    },
+    {
+      "id": "strongwind/encrypted-password.docx",
+      "path": "vendored/strongwind/encrypted-password.docx",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/tests/corpus/encrypted/bug53475-password-is-pass.docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expect": "unsupported",
+      "notes": "Encrypted Word document (OLE/CFB container); documented password in repo manifest",
+      "bytes": 29696,
+      "sha256": "c182f7825ae588fe1c28497588d1bded635a5bef7eb7370fd1c589233a6471d5"
+    },
+    {
+      "id": "strongwind/protected-comments.docx",
+      "path": "vendored/strongwind/protected-comments.docx",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/tests/corpus/protected/documentProtection_comments_no_password.docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Word document protection: comments only",
+      "bytes": 9868,
+      "sha256": "d15cd04edecf3489c2028864e70736494a1c5259b6e92097e50457efd934d78c"
+    },
+    {
+      "id": "strongwind/protected-readonly.docx",
+      "path": "vendored/strongwind/protected-readonly.docx",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/tests/corpus/protected/documentProtection_readonly_no_password.docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Word document protection: read-only",
+      "bytes": 9856,
+      "sha256": "5d4c919f2e06b84fbe35cfaaa4012e8f469b811e1f643deb3e660b798bfe4544"
+    },
+    {
+      "id": "strongwind/protected-tracked.docx",
+      "path": "vendored/strongwind/protected-tracked.docx",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/tests/corpus/protected/documentProtection_trackedChanges_no_password.docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expect": "ok",
+      "notes": "Word document protection: tracked changes",
+      "bytes": 9940,
+      "sha256": "f57113d70213bf8d2fb739fc980662a84e3530f3d1b128ab92d00ab587cd3eb4"
+    },
+    {
+      "id": "cc0/mouse-swift.ppsx",
+      "path": "vendored/cc0/mouse-swift.ppsx",
+      "url": "https://raw.githubusercontent.com/PedroLuisBernardos/PowerPoint-Game/main/Mouse%20Swift.ppsx",
+      "source": "PedroLuisBernardos/PowerPoint-Game",
+      "license": "CC0-1.0",
+      "expect": "ok",
+      "notes": "CC0 74-slide platformer game: 182 triggers, 44 motion paths, 148 transitions, M4A audio",
+      "bytes": 9369080,
+      "sha256": "8f9ad6d537b3b33f8da3d8f6316517cee2b086d88e04692fde3ea0be950b9198"
+    }
+  ],
+  "licenses": [
+    {
+      "path": "licenses/openxml-sdk/LICENSE",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/LICENSE",
+      "bytes": 1119,
+      "sha256": "ed03ba352313a4ba7019d5bed4bd3218ac17f3e44442a3bb1aaff54dcca9a2bc"
+    },
+    {
+      "path": "licenses/openxml-sdk/NOTICE",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/main/NOTICE",
+      "bytes": 1306,
+      "sha256": "b58ffb033b77dce71dc84018c86c33cc81bcb39336c75c057492e65cfe9e1c34"
+    },
+    {
+      "path": "licenses/poi/LICENSE",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/legal/LICENSE",
+      "bytes": 16121,
+      "sha256": "170f0f15fea234dcd2e5755a3abf9da97910478722ae58885db367fa859ee46b"
+    },
+    {
+      "path": "licenses/poi/NOTICE",
+      "url": "https://raw.githubusercontent.com/apache/poi/trunk/legal/NOTICE",
+      "bytes": 1571,
+      "sha256": "a89ff8b670bcacd3e98ebee64979e0569181c7942e9ad795f4222b25e5637a61"
+    },
+    {
+      "path": "licenses/docx4j/LICENSE-evidence-README.md",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/README.md",
+      "bytes": 7578,
+      "sha256": "1a3a210cbd652e725a108bf320f92399cf5bb08664ef6c6c03fc6f270673a12f"
+    },
+    {
+      "path": "licenses/python-pptx/LICENSE",
+      "url": "https://raw.githubusercontent.com/scanny/python-pptx/master/LICENSE",
+      "bytes": 1104,
+      "sha256": "7652f271e46d0d533e9dc463f3b5fcbdcacf4d6a9c8d6b554d15efd0f37f6132"
+    },
+    {
+      "path": "licenses/python-docx/LICENSE",
+      "url": "https://raw.githubusercontent.com/python-openxml/python-docx/master/LICENSE",
+      "bytes": 1104,
+      "sha256": "7652f271e46d0d533e9dc463f3b5fcbdcacf4d6a9c8d6b554d15efd0f37f6132"
+    },
+    {
+      "path": "licenses/closedxml/LICENSE",
+      "url": "https://raw.githubusercontent.com/ClosedXML/ClosedXML/develop/LICENSE",
+      "bytes": 1066,
+      "sha256": "3071658fba9a054edce74e756314ba926fe3ffe5c6622f209d21a0c8f1d2a99e"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-proformaplan",
+      "url": "https://raw.githubusercontent.com/proformaplan/sba-5yr-financial-model-excel/main/LICENSE",
+      "bytes": 1069,
+      "sha256": "cc1a873337f05493b26cfe3fac5ca0f6922a5afb346f1ce071cb214913ba2d58"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-costco",
+      "url": "https://raw.githubusercontent.com/Cesium1377/financial-modeling/main/LICENSE",
+      "bytes": 1069,
+      "sha256": "b7cdddef9f07b56f43286ee86bbe3b56e90476dc60a900f14a752ab6ff80a9b0"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-vibexcel",
+      "url": "https://raw.githubusercontent.com/sleetdrop/vibexcel/main/LICENSE",
+      "bytes": 1066,
+      "sha256": "d736a9096c9a0348fdd4f40cdc6c4eebc3f77aee9b857d12557f56e443eaeb9e"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-tetris",
+      "url": "https://raw.githubusercontent.com/InvisibleRain/Tetris-in-Excel/master/LICENSE",
+      "bytes": 1073,
+      "sha256": "3bcf31d22c3d6cbb49fe385de2ac157cd3e9d790a9d83caf9aeb1e0cb2646908"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-minesweeper",
+      "url": "https://raw.githubusercontent.com/mcfarley1/minesweeper/main/LICENSE",
+      "bytes": 1066,
+      "sha256": "98f48c0d77ae4106ce0ba87c7531a84bf2045ecdbb72913f773bd4e69a1325a3"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-sunjianzhi",
+      "url": "https://raw.githubusercontent.com/SUNJIANZHI/Excel-Game/master/LICENSE",
+      "bytes": 1075,
+      "sha256": "7b1d5de6ae0940fbae0f3ab4cfae866863d3751631a4cee30b3dc9bb8aeb3966"
+    },
+    {
+      "path": "licenses/mit-excel/LICENSE-snake",
+      "url": "https://raw.githubusercontent.com/zq99/snake-game-excel-vba/master/LICENSE",
+      "bytes": 1061,
+      "sha256": "934cb7ee7350ddd1a3c0b2741cd9121fa14976ccc1c68ad5bd4febc8c7477fb3"
+    },
+    {
+      "path": "licenses/strongwind/LICENSE",
+      "url": "https://raw.githubusercontent.com/StrongWind1/office-password-toolkit/main/LICENSE",
+      "bytes": 11341,
+      "sha256": "0a10f82a907e5d493b1eb68db2747a34f4032d671e51f11cf840c1e4d33a6ab9"
+    },
+    {
+      "path": "licenses/cc0/LICENSE",
+      "url": "https://raw.githubusercontent.com/PedroLuisBernardos/PowerPoint-Game/main/LICENSE",
+      "bytes": 7048,
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    }
+  ]
+}

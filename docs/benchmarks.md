@@ -4,6 +4,12 @@ Status: proposal. Replaces the private-deck numbers previously quoted in the REA
 The private reference deck (and its reference renders) must not be used for public
 benchmarks, published claims, or committed fixtures.
 
+**Progress (2026-12-24):** the starter kit and corpus test harness are implemented in
+[`../benchmarks/`](../benchmarks/README.md) — 49 license-clean fixtures (18.47 MB) with
+manifest, licenses, a CLI report and a `bun:test` suite. Current result: 47 ok, 2 expected
+unsupported (encrypted OLE containers), 0 fail. Synthetic decks, Bun/browser performance
+runners and fidelity scoring are still open (M2–M6 below).
+
 ## Goals
 
 - **Reproducible from a public clone** with no private files.
@@ -134,12 +140,13 @@ Root scripts: `bench:fixtures`, `bench:synthetic`, `bench:perf`, `bench:browser`
 
 ## Milestones
 
-1. **M0 — cleanup (now)**: remove private-deck numbers from public docs; add this plan;
+1. **M0 — cleanup (done)**: remove private-deck numbers from public docs; add this plan;
    make the harness docs fixture-agnostic.
-2. **M1 — corpus**: scaffold `benchmarks/`, manifest schema, synthetic generator, fetch
-   script; verify licenses for the POI / python-pptx subset.
-3. **M2 — Bun perf**: runner + report; baseline on synthetic + public decks; publish
-   first reproducible results and replace the README placeholder.
+2. **M1 — corpus starter kit (done)**: manifest, license files, pinned fetch script,
+   49 vendored fixtures, corpus CLI + `bun:test` harness, raw-byte round-trip checks;
+   research catalog in `docs/research/difficult-ooxml.md`. Synthetic generator pending.
+3. **M2 — Bun perf**: runner + report on synthetic + public decks; publish first
+   reproducible results and replace the README placeholder.
 4. **M3 — browser perf**: Playwright runner for scene build + Canvas2D render at
    1280×720 and 1920×1080.
 5. **M4 — fidelity**: synthetic probes/snapshots, pinned LibreOffice reference pipeline,

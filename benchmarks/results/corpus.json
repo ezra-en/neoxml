@@ -1,0 +1,1374 @@
+{
+  "date": "2026-12-24T06:50:09.707Z",
+  "runtime": "Bun 1.5.0",
+  "platform": "win32-x64",
+  "summary": {
+    "total": 49,
+    "ok": 47,
+    "warn": 0,
+    "unsupported": 2,
+    "fail": 0,
+    "totalBytes": 19366851
+  },
+  "fixtures": [
+    {
+      "id": "openxml-sdk/strict01.docx",
+      "path": "vendored/openxml-sdk/strict01.docx",
+      "ext": ".docx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 831961,
+      "sha256Ok": true,
+      "ms": {
+        "open": 2.912,
+        "unzipAll": 40.434,
+        "saveRaw": 2.567
+      },
+      "details": {
+        "parts": 50,
+        "decodedBytes": 1087376,
+        "xmlParts": 44,
+        "roundTripOk": true,
+        "savedBytes": 829785
+      }
+    },
+    {
+      "id": "openxml-sdk/complex01.docx",
+      "path": "vendored/openxml-sdk/complex01.docx",
+      "ext": ".docx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 847839,
+      "sha256Ok": true,
+      "ms": {
+        "open": 4.39,
+        "unzipAll": 16.874,
+        "saveRaw": 0.697
+      },
+      "details": {
+        "parts": 49,
+        "decodedBytes": 1129501,
+        "xmlParts": 44,
+        "roundTripOk": true,
+        "savedBytes": 845663
+      }
+    },
+    {
+      "id": "openxml-sdk/3dtestdot.pptx",
+      "path": "vendored/openxml-sdk/3dtestdot.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 543113,
+      "sha256Ok": true,
+      "ms": {
+        "open": 4.213,
+        "parseAll": 1.584,
+        "sceneBuild": 9.486,
+        "saveRaw": 0.992
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 0,
+        "sceneNodes": 0,
+        "warningCount": 0,
+        "warnings": [],
+        "roundTripOk": true,
+        "savedBytes": 541281,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/o09-performance.pptx",
+      "path": "vendored/openxml-sdk/o09-performance.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 1517471,
+      "sha256Ok": true,
+      "ms": {
+        "open": 2.145,
+        "parseAll": 12.391,
+        "sceneBuild": 77.647,
+        "saveRaw": 5.771,
+        "edit": 11.704,
+        "saveEdited": 4.081
+      },
+      "details": {
+        "slideCount": 11,
+        "elementCount": 155,
+        "sceneNodes": 424,
+        "warningCount": 7,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported effectLst (ignored)",
+          "unsupported fill \"blipFill\" on shape (using none)",
+          "unsupported geometry \"bentConnector2\"",
+          "unsupported geometry \"bentConnector4\"",
+          "unsupported geometry \"custGeom\"",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/presentationml/2006/ole"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 1515375,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 11,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/animation.pptx",
+      "path": "vendored/openxml-sdk/animation.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 100209,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.111,
+        "parseAll": 0.617,
+        "sceneBuild": 3.188,
+        "saveRaw": 0.222,
+        "edit": 2.52,
+        "saveEdited": 0.447
+      },
+      "details": {
+        "slideCount": 2,
+        "elementCount": 4,
+        "sceneNodes": 4,
+        "warningCount": 1,
+        "warnings": [
+          "timing/animation present (not rendered)"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 98033,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 2,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/mcppt.pptx",
+      "path": "vendored/openxml-sdk/mcppt.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 30807,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.784,
+        "parseAll": 0.239,
+        "sceneBuild": 2.77,
+        "saveRaw": 0.203,
+        "edit": 3.752,
+        "saveEdited": 0.477
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 2,
+        "warningCount": 0,
+        "warnings": [],
+        "roundTripOk": true,
+        "savedBytes": 30807,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/presentation.potx",
+      "path": "vendored/openxml-sdk/presentation.potx",
+      "ext": ".potx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 39917,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.79,
+        "parseAll": 0.409,
+        "sceneBuild": 5.569,
+        "saveRaw": 0.208,
+        "edit": 2.77,
+        "saveEdited": 0.356
+      },
+      "details": {
+        "slideCount": 3,
+        "elementCount": 6,
+        "sceneNodes": 10,
+        "warningCount": 0,
+        "warnings": [],
+        "roundTripOk": true,
+        "savedBytes": 38085,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 3,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/photo-album3.pptx",
+      "path": "vendored/openxml-sdk/photo-album3.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 144107,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.016,
+        "parseAll": 0.741,
+        "sceneBuild": 3.533,
+        "saveRaw": 0.255,
+        "edit": 2.846,
+        "saveEdited": 0.518
+      },
+      "details": {
+        "slideCount": 2,
+        "elementCount": 5,
+        "sceneNodes": 5,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported effectLst (ignored)"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 142275,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 2,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/smartart-orgchart-3d.pptx",
+      "path": "vendored/openxml-sdk/smartart-orgchart-3d.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 83320,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.806,
+        "parseAll": 1.593,
+        "sceneBuild": 5.532,
+        "saveRaw": 0.512,
+        "edit": 9.576,
+        "saveEdited": 1.221
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 1,
+        "warningCount": 2,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/diagram"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 81488,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/chart-3d-column.pptx",
+      "path": "vendored/openxml-sdk/chart-3d-column.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 73518,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.041,
+        "parseAll": 0.322,
+        "sceneBuild": 3.108,
+        "saveRaw": 0.38,
+        "edit": 4.574,
+        "saveEdited": 0.591
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 1,
+        "warningCount": 2,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 71686,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "openxml-sdk/ink2.pptx",
+      "path": "vendored/openxml-sdk/ink2.pptx",
+      "ext": ".pptx",
+      "source": "dotnet/Open-XML-SDK",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 62981,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.116,
+        "parseAll": 0.233,
+        "sceneBuild": 3.06,
+        "saveRaw": 0.36,
+        "edit": 2.634,
+        "saveEdited": 0.38
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 2,
+        "warningCount": 0,
+        "warnings": [],
+        "roundTripOk": true,
+        "savedBytes": 59853,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/ppt-with-attachments.pptm",
+      "path": "vendored/poi/ppt-with-attachments.pptm",
+      "ext": ".pptm",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 235317,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.687,
+        "parseAll": 1.8,
+        "sceneBuild": 5.56,
+        "saveRaw": 0.655,
+        "edit": 10.555,
+        "saveEdited": 0.657
+      },
+      "details": {
+        "slideCount": 2,
+        "elementCount": 14,
+        "sceneNodes": 9,
+        "warningCount": 3,
+        "warnings": [
+          "unsupported effectLst (ignored)",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/compatibility",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/presentationml/2006/ole"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 233485,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 2,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/embedded-video.pptx",
+      "path": "vendored/poi/embedded-video.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 201418,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.723,
+        "parseAll": 0.461,
+        "sceneBuild": 2.61,
+        "saveRaw": 0.389
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 1,
+        "sceneNodes": 1,
+        "warningCount": 1,
+        "warnings": [
+          "timing/animation present (not rendered)"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 199586,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "poi/smartart.pptx",
+      "path": "vendored/poi/smartart.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 41382,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.722,
+        "parseAll": 0.178,
+        "sceneBuild": 2.138,
+        "saveRaw": 0.203
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 1,
+        "sceneNodes": 0,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/diagram"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 39550,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "poi/bar-chart.pptx",
+      "path": "vendored/poi/bar-chart.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 44410,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.057,
+        "parseAll": 0.439,
+        "sceneBuild": 3.022,
+        "saveRaw": 0.245,
+        "edit": 3.598,
+        "saveEdited": 0.424
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 1,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 42578,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/pie-chart.pptx",
+      "path": "vendored/poi/pie-chart.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 55297,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.799,
+        "parseAll": 0.26,
+        "sceneBuild": 1.858,
+        "saveRaw": 0.217,
+        "edit": 2.7,
+        "saveEdited": 0.555
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 2,
+        "sceneNodes": 1,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 53465,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 1,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/chart-picture-bg.pptx",
+      "path": "vendored/poi/chart-picture-bg.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 651648,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.65,
+        "parseAll": 0.157,
+        "sceneBuild": 1.385,
+        "saveRaw": 1.117
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 1,
+        "sceneNodes": 0,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 649816,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "poi/custom-geo.pptx",
+      "path": "vendored/poi/custom-geo.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 1046067,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.323,
+        "parseAll": 17.683,
+        "sceneBuild": 53.781,
+        "saveRaw": 0.833,
+        "edit": 3.847,
+        "saveEdited": 2.62
+      },
+      "details": {
+        "slideCount": 48,
+        "elementCount": 178,
+        "sceneNodes": 168,
+        "warningCount": 5,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported bullet picture \"buBlip\" (ignored)",
+          "unsupported effectLst (ignored)",
+          "unsupported geometry \"custGeom\"",
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/diagram"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 1044235,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 48,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/how-we-refactor.pptx",
+      "path": "vendored/poi/how-we-refactor.pptx",
+      "ext": ".pptx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 2059644,
+      "sha256Ok": true,
+      "ms": {
+        "open": 5.869,
+        "parseAll": 335.435,
+        "sceneBuild": 284.546,
+        "saveRaw": 3.453,
+        "edit": 8.234,
+        "saveEdited": 2.675
+      },
+      "details": {
+        "slideCount": 28,
+        "elementCount": 2223,
+        "sceneNodes": 2294,
+        "warningCount": 4,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported effectLst (ignored)",
+          "unsupported geometry \"custGeom\"",
+          "unsupported geometry \"flowChartManualInput\""
+        ],
+        "roundTripOk": true,
+        "savedBytes": 2057811,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 28,
+          "mismatchCount": 0
+        }
+      }
+    },
+    {
+      "id": "poi/chartex.docx",
+      "path": "vendored/poi/chartex.docx",
+      "ext": ".docx",
+      "source": "apache/poi",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 133304,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.271,
+        "unzipAll": 8.079,
+        "saveRaw": 0.106
+      },
+      "details": {
+        "parts": 44,
+        "decodedBytes": 277322,
+        "xmlParts": 36,
+        "roundTripOk": true,
+        "savedBytes": 131472
+      }
+    },
+    {
+      "id": "docx4j/strict-ole-object.docx",
+      "path": "vendored/docx4j/strict-ole-object.docx",
+      "ext": ".docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 139427,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.123,
+        "unzipAll": 4.176,
+        "saveRaw": 0.113
+      },
+      "details": {
+        "parts": 20,
+        "decodedBytes": 219865,
+        "xmlParts": 16,
+        "roundTripOk": true,
+        "savedBytes": 139427
+      }
+    },
+    {
+      "id": "docx4j/strict-smartart.docx",
+      "path": "vendored/docx4j/strict-smartart.docx",
+      "ext": ".docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 22416,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.077,
+        "unzipAll": 4.773,
+        "saveRaw": 0.154
+      },
+      "details": {
+        "parts": 16,
+        "decodedBytes": 138512,
+        "xmlParts": 16,
+        "roundTripOk": true,
+        "savedBytes": 20584
+      }
+    },
+    {
+      "id": "docx4j/strict-math.docx",
+      "path": "vendored/docx4j/strict-math.docx",
+      "ext": ".docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 13754,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.074,
+        "unzipAll": 2.314,
+        "saveRaw": 0.052
+      },
+      "details": {
+        "parts": 11,
+        "decodedBytes": 66548,
+        "xmlParts": 11,
+        "roundTripOk": true,
+        "savedBytes": 11922
+      }
+    },
+    {
+      "id": "docx4j/strict-chart.docx",
+      "path": "vendored/docx4j/strict-chart.docx",
+      "ext": ".docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 36691,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.082,
+        "unzipAll": 5.13,
+        "saveRaw": 0.114
+      },
+      "details": {
+        "parts": 21,
+        "decodedBytes": 170189,
+        "xmlParts": 20,
+        "roundTripOk": true,
+        "savedBytes": 34859
+      }
+    },
+    {
+      "id": "docx4j/tracked-changes-equations.docx",
+      "path": "vendored/docx4j/tracked-changes-equations.docx",
+      "ext": ".docx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 17241,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.109,
+        "unzipAll": 3.315,
+        "saveRaw": 0.049
+      },
+      "details": {
+        "parts": 13,
+        "decodedBytes": 96874,
+        "xmlParts": 13,
+        "roundTripOk": true,
+        "savedBytes": 15409
+      }
+    },
+    {
+      "id": "docx4j/waterfall.pptx",
+      "path": "vendored/docx4j/waterfall.pptx",
+      "ext": ".pptx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 62064,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.533,
+        "parseAll": 0.152,
+        "sceneBuild": 1.881,
+        "saveRaw": 0.128
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 0,
+        "sceneNodes": 0,
+        "warningCount": 0,
+        "warnings": [],
+        "roundTripOk": true,
+        "savedBytes": 60232,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "docx4j/smartart-basic-block-list.pptx",
+      "path": "vendored/docx4j/smartart-basic-block-list.pptx",
+      "ext": ".pptx",
+      "source": "plutext/docx4j",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 44486,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.669,
+        "parseAll": 0.135,
+        "sceneBuild": 1.618,
+        "saveRaw": 0.098
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 1,
+        "sceneNodes": 0,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/diagram"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 42654,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "python-pptx/cht-charts.pptx",
+      "path": "vendored/python-pptx/cht-charts.pptx",
+      "ext": ".pptx",
+      "source": "scanny/python-pptx",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 77751,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.499,
+        "parseAll": 0.13,
+        "sceneBuild": 1.076,
+        "saveRaw": 0.09
+      },
+      "details": {
+        "slideCount": 1,
+        "elementCount": 1,
+        "sceneNodes": 0,
+        "warningCount": 1,
+        "warnings": [
+          "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/chart"
+        ],
+        "roundTripOk": true,
+        "savedBytes": 75919,
+        "edit": {
+          "skipped": "no top-level shape on slide 1"
+        }
+      }
+    },
+    {
+      "id": "python-pptx/shp-embedded-xlsx.xlsx",
+      "path": "vendored/python-pptx/shp-embedded-xlsx.xlsx",
+      "ext": ".xlsx",
+      "source": "scanny/python-pptx",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 8250,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.06,
+        "unzipAll": 1.049,
+        "saveRaw": 0.046
+      },
+      "details": {
+        "parts": 9,
+        "decodedBytes": 16590,
+        "xmlParts": 9,
+        "roundTripOk": true,
+        "savedBytes": 6418
+      }
+    },
+    {
+      "id": "python-docx/par-hyperlinks.docx",
+      "path": "vendored/python-docx/par-hyperlinks.docx",
+      "ext": ".docx",
+      "source": "python-openxml/python-docx",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 12385,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.138,
+        "unzipAll": 1.826,
+        "saveRaw": 0.16
+      },
+      "details": {
+        "parts": 11,
+        "decodedBytes": 52353,
+        "xmlParts": 11,
+        "roundTripOk": true,
+        "savedBytes": 10501
+      }
+    },
+    {
+      "id": "python-docx/hdr-header-footer.docx",
+      "path": "vendored/python-docx/hdr-header-footer.docx",
+      "ext": ".docx",
+      "source": "python-openxml/python-docx",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 18079,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.077,
+        "unzipAll": 2.731,
+        "saveRaw": 0.077
+      },
+      "details": {
+        "parts": 19,
+        "decodedBytes": 73281,
+        "xmlParts": 19,
+        "roundTripOk": true,
+        "savedBytes": 16247
+      }
+    },
+    {
+      "id": "closedxml/all-shapes.xlsx",
+      "path": "vendored/closedxml/all-shapes.xlsx",
+      "ext": ".xlsx",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 18773,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.087,
+        "unzipAll": 3.443,
+        "saveRaw": 0.062
+      },
+      "details": {
+        "parts": 19,
+        "decodedBytes": 86202,
+        "xmlParts": 19,
+        "roundTripOk": true,
+        "savedBytes": 16677
+      }
+    },
+    {
+      "id": "closedxml/file-with-button.xlsm",
+      "path": "vendored/closedxml/file-with-button.xlsm",
+      "ext": ".xlsm",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 11795,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.093,
+        "unzipAll": 1.28,
+        "saveRaw": 0.044
+      },
+      "details": {
+        "parts": 25,
+        "decodedBytes": 28511,
+        "xmlParts": 13,
+        "roundTripOk": true,
+        "savedBytes": 10895
+      }
+    },
+    {
+      "id": "closedxml/load-pivot-tables.xlsx",
+      "path": "vendored/closedxml/load-pivot-tables.xlsx",
+      "ext": ".xlsx",
+      "source": "ClosedXML/ClosedXML",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 19191,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.129,
+        "unzipAll": 2.257,
+        "saveRaw": 0.094
+      },
+      "details": {
+        "parts": 28,
+        "decodedBytes": 38533,
+        "xmlParts": 28,
+        "roundTripOk": true,
+        "savedBytes": 17236
+      }
+    },
+    {
+      "id": "mit-excel/sba-model.xlsx",
+      "path": "vendored/mit-excel/sba-model.xlsx",
+      "ext": ".xlsx",
+      "source": "proformaplan/sba-5yr-financial-model-excel",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 36163,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.101,
+        "unzipAll": 10.845,
+        "saveRaw": 0.224
+      },
+      "details": {
+        "parts": 15,
+        "decodedBytes": 217893,
+        "xmlParts": 15,
+        "roundTripOk": true,
+        "savedBytes": 36163
+      }
+    },
+    {
+      "id": "mit-excel/costco-three-statement.xlsx",
+      "path": "vendored/mit-excel/costco-three-statement.xlsx",
+      "ext": ".xlsx",
+      "source": "Cesium1377/financial-modeling",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 46097,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.099,
+        "unzipAll": 8.857,
+        "saveRaw": 0.071
+      },
+      "details": {
+        "parts": 20,
+        "decodedBytes": 168675,
+        "xmlParts": 20,
+        "roundTripOk": true,
+        "savedBytes": 44265
+      }
+    },
+    {
+      "id": "mit-excel/vibexcel-sudoku.xlsx",
+      "path": "vendored/mit-excel/vibexcel-sudoku.xlsx",
+      "ext": ".xlsx",
+      "source": "sleetdrop/vibexcel",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 232792,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.216,
+        "unzipAll": 60.37,
+        "saveRaw": 0.226
+      },
+      "details": {
+        "parts": 40,
+        "decodedBytes": 1835932,
+        "xmlParts": 39,
+        "roundTripOk": true,
+        "savedBytes": 230960
+      }
+    },
+    {
+      "id": "mit-excel/vibexcel-hanoi.xlsx",
+      "path": "vendored/mit-excel/vibexcel-hanoi.xlsx",
+      "ext": ".xlsx",
+      "source": "sleetdrop/vibexcel",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 32381,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.086,
+        "unzipAll": 12.026,
+        "saveRaw": 0.054
+      },
+      "details": {
+        "parts": 14,
+        "decodedBytes": 276695,
+        "xmlParts": 14,
+        "roundTripOk": true,
+        "savedBytes": 32381
+      }
+    },
+    {
+      "id": "mit-excel/tetris-in-excel.xlsm",
+      "path": "vendored/mit-excel/tetris-in-excel.xlsm",
+      "ext": ".xlsm",
+      "source": "InvisibleRain/Tetris-in-Excel",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 58222,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.111,
+        "unzipAll": 4.135,
+        "saveRaw": 0.068
+      },
+      "details": {
+        "parts": 17,
+        "decodedBytes": 165892,
+        "xmlParts": 14,
+        "roundTripOk": true,
+        "savedBytes": 56390
+      }
+    },
+    {
+      "id": "mit-excel/tetris-in-excel.ods",
+      "path": "vendored/mit-excel/tetris-in-excel.ods",
+      "ext": ".ods",
+      "source": "InvisibleRain/Tetris-in-Excel",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 22043,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.165,
+        "unzipAll": 7.91,
+        "saveRaw": 0.162
+      },
+      "details": {
+        "parts": 27,
+        "decodedBytes": 113641,
+        "xmlParts": 15,
+        "roundTripOk": true,
+        "savedBytes": 21787
+      }
+    },
+    {
+      "id": "mit-excel/minesweeper.xlsm",
+      "path": "vendored/mit-excel/minesweeper.xlsm",
+      "ext": ".xlsm",
+      "source": "mcfarley1/minesweeper",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 49720,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.192,
+        "unzipAll": 5.817,
+        "saveRaw": 0.068
+      },
+      "details": {
+        "parts": 18,
+        "decodedBytes": 134725,
+        "xmlParts": 15,
+        "roundTripOk": true,
+        "savedBytes": 47888
+      }
+    },
+    {
+      "id": "mit-excel/sunjianzhi-2048.xlsm",
+      "path": "vendored/mit-excel/sunjianzhi-2048.xlsm",
+      "ext": ".xlsm",
+      "source": "SUNJIANZHI/Excel-Game",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 29453,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.112,
+        "unzipAll": 3.921,
+        "saveRaw": 0.109
+      },
+      "details": {
+        "parts": 17,
+        "decodedBytes": 71102,
+        "xmlParts": 14,
+        "roundTripOk": true,
+        "savedBytes": 27621
+      }
+    },
+    {
+      "id": "mit-excel/snake-game.xlsb",
+      "path": "vendored/mit-excel/snake-game.xlsb",
+      "ext": ".xlsb",
+      "source": "zq99/snake-game-excel-vba",
+      "license": "MIT",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 59555,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.197,
+        "unzipAll": 4.428,
+        "saveRaw": 0.099
+      },
+      "details": {
+        "parts": 25,
+        "decodedBytes": 168674,
+        "xmlParts": 12,
+        "roundTripOk": true,
+        "savedBytes": 57459
+      }
+    },
+    {
+      "id": "strongwind/encrypted.xlsx",
+      "path": "vendored/strongwind/encrypted.xlsx",
+      "ext": ".xlsx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expected": "unsupported",
+      "status": "unsupported",
+      "bytes": 125952,
+      "sha256Ok": true,
+      "ms": {},
+      "details": {
+        "expectedError": "Invalid ZIP archive: End of Central Directory signature not found"
+      }
+    },
+    {
+      "id": "strongwind/encrypted-password.docx",
+      "path": "vendored/strongwind/encrypted-password.docx",
+      "ext": ".docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expected": "unsupported",
+      "status": "unsupported",
+      "bytes": 29696,
+      "sha256Ok": true,
+      "ms": {},
+      "details": {
+        "expectedError": "Invalid ZIP archive: End of Central Directory signature not found"
+      }
+    },
+    {
+      "id": "strongwind/protected-comments.docx",
+      "path": "vendored/strongwind/protected-comments.docx",
+      "ext": ".docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 9868,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.095,
+        "unzipAll": 1.461,
+        "saveRaw": 0.057
+      },
+      "details": {
+        "parts": 11,
+        "decodedBytes": 29792,
+        "xmlParts": 11,
+        "roundTripOk": true,
+        "savedBytes": 8036
+      }
+    },
+    {
+      "id": "strongwind/protected-readonly.docx",
+      "path": "vendored/strongwind/protected-readonly.docx",
+      "ext": ".docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 9856,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.051,
+        "unzipAll": 1.429,
+        "saveRaw": 0.06
+      },
+      "details": {
+        "parts": 11,
+        "decodedBytes": 29740,
+        "xmlParts": 11,
+        "roundTripOk": true,
+        "savedBytes": 8024
+      }
+    },
+    {
+      "id": "strongwind/protected-tracked.docx",
+      "path": "vendored/strongwind/protected-tracked.docx",
+      "ext": ".docx",
+      "source": "StrongWind1/office-password-toolkit",
+      "license": "Apache-2.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 9940,
+      "sha256Ok": true,
+      "ms": {
+        "open": 0.115,
+        "unzipAll": 1.457,
+        "saveRaw": 0.061
+      },
+      "details": {
+        "parts": 11,
+        "decodedBytes": 29929,
+        "xmlParts": 11,
+        "roundTripOk": true,
+        "savedBytes": 8108
+      }
+    },
+    {
+      "id": "cc0/mouse-swift.ppsx",
+      "path": "vendored/cc0/mouse-swift.ppsx",
+      "ext": ".ppsx",
+      "source": "PedroLuisBernardos/PowerPoint-Game",
+      "license": "CC0-1.0",
+      "expected": "ok",
+      "status": "ok",
+      "bytes": 9369080,
+      "sha256Ok": true,
+      "ms": {
+        "open": 1.51,
+        "parseAll": 543.061,
+        "sceneBuild": 714.453,
+        "saveRaw": 6.944,
+        "edit": 9.273,
+        "saveEdited": 10.02
+      },
+      "details": {
+        "slideCount": 74,
+        "elementCount": 4450,
+        "sceneNodes": 4450,
+        "warningCount": 4,
+        "warnings": [
+          "timing/animation present (not rendered)",
+          "unsupported effectLst (ignored)",
+          "unsupported fill \"blipFill\" on shape (using none)",
+          "unsupported geometry \"custGeom\""
+        ],
+        "roundTripOk": true,
+        "savedBytes": 9367248,
+        "edit": {
+          "ok": true,
+          "untouchedRawPreserved": true,
+          "reopenedSlides": 74,
+          "mismatchCount": 0
+        }
+      }
+    }
+  ]
+}

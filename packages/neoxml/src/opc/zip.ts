@@ -76,9 +76,11 @@ function decodeEntryName(bytes: Uint8Array): string {
 
 /**
  * Locates the End of Central Directory record by scanning backwards from the
- * end of the archive. Verifies `offset + 22 + commentLength === bytes.length`
- * so a false signature hit inside a comment or payload is rejected.
- * O(max comment size) = at most 65557 byte comparisons.
+ * end of the archive. First prefers an exact match where
+ * `offset + 22 + commentLength === bytes.length` (including a valid comment).
+ * If none exists, falls back to tolerating trailing bytes after the EOCD
+ * (seen in the wild, e.g. a newline appended to the archive).
+ * O(max comment size) = at most 65557 byte comparisons per pass.
  */
 function findEocd(view: DataView, length: number): number {
   if (length < EOCD_MIN_SIZE) {
@@ -91,6 +93,11 @@ function findEocd(view: DataView, length: number): number {
     if (view.getUint32(pos, true) !== SIG_EOCD) continue;
     const commentLength = view.getUint16(pos + 20, true);
     if (pos + EOCD_MIN_SIZE + commentLength === length) return pos;
+  }
+  for (let pos = length - EOCD_MIN_SIZE; pos >= lowest; pos--) {
+    if (view.getUint32(pos, true) !== SIG_EOCD) continue;
+    const commentLength = view.getUint16(pos + 20, true);
+    if (pos + EOCD_MIN_SIZE + commentLength <= length) return pos;
   }
   throw new Error(
     "Invalid ZIP archive: End of Central Directory signature not found",

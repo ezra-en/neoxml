@@ -232,11 +232,17 @@ bullets, vertical anchors, `normAutofit`); position, rotation and flip.
 
 ## Benchmarks
 
-A public benchmark suite is in progress — see
-[`docs/benchmarks.md`](https://github.com/ezra-en/neoxml/blob/main/docs/benchmarks.md) for
-the plan: license-clean public corpora plus deterministic synthetic decks, Bun and
-Chromium performance runs, render fidelity scoring and round-trip preservation checks.
-No private-deck numbers are published here.
+The public starter corpus + test harness live in
+[`benchmarks/`](https://github.com/ezra-en/neoxml/tree/main/benchmarks): **49 license-clean
+OOXML fixtures (18.47 MB)** covering Strict OOXML, charts, SmartArt, ink, animation, VBA/
+ActiveX, OLE attachments, financial models and a CC0 PowerPoint game. The harness checks
+open/parse/scene-build/edit/raw-byte-preserving save across `.pptx`/`.pptm`/`.ppsx` and
+OPC-level open/XML-wellformedness/round-trip for `.docx`/`.xlsx`/`.xlsb`/`.ods`.
+
+Current result: **47 ok, 2 expected unsupported (encrypted), 0 fail**. The full benchmark
+plan (synthetic decks, Bun + Chromium perf, fidelity scoring) is in
+[`docs/benchmarks.md`](https://github.com/ezra-en/neoxml/blob/main/docs/benchmarks.md). No
+private-deck performance or fidelity numbers are published.
 
 The scoreboard and editing harness live in
 [`apps/harness`](https://github.com/ezra-en/neoxml/tree/main/apps/harness), not in the
