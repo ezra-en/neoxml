@@ -20,6 +20,8 @@ import {
   textContent,
 } from "../xml/parse.ts";
 import { layoutText } from "../layout/text.ts";
+import { parseSlideTimeline } from "../animation/parse.ts";
+import type { SlideTimeline } from "../animation/types.ts";
 import { parseChartXml } from "./chart.ts";
 import type {
   GradientStop,
@@ -4024,6 +4026,7 @@ export class SceneBuilder {
     const transition = transitionEl ? parseTransition(transitionEl) : undefined;
 
     let timing: SceneTimingSummary | undefined;
+    let timeline: SlideTimeline | undefined;
     let actions: SceneSlideAction[] = [];
     const timingEl = childNamed(root, "timing");
     if (timingEl) {
@@ -4031,6 +4034,7 @@ export class SceneBuilder {
       const parsed = parseSlideTiming(ctx, timingEl);
       timing = parsed.summary;
       actions = parsed.actions;
+      timeline = parseSlideTimeline(timingEl, { slideIndex: index });
     }
 
     const background = resolveBackground(root, ctx);
@@ -4067,6 +4071,7 @@ export class SceneBuilder {
     };
     if (transition) scene.transition = transition;
     if (timing) scene.timing = timing;
+    if (timeline) scene.timeline = timeline;
     if (actions.length > 0) scene.actions = actions;
     return scene;
   }
