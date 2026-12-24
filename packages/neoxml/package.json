@@ -39,6 +39,10 @@
     "./canvas2d": {
       "types": "./dist/canvas2d.d.ts",
       "import": "./dist/canvas2d.js"
+    },
+    "./webgl2": {
+      "types": "./dist/webgl2.d.ts",
+      "import": "./dist/webgl2.js"
     }
   },
   "scripts": {

@@ -205,7 +205,7 @@ calibrated empirically:
 | Animation sampler | `feat/animation-sample` | `src/animation/sample.ts`, `src/animation/easing.ts`, `test/animation-sample.test.ts` |
 | 2D transitions | `feat/transitions-2d` | `src/transition/describe.ts`, `src/render/canvas2d-transition.ts`, `test/transition2d.test.ts` |
 | Morph | `feat/morph` | `src/transition/morph.ts`, `test/morph.test.ts` |
-| WebGL2 pack | `feat/webgl2-transitions` | `src/transition/webgl2.ts`, `src/transition/shaders.ts`, `test/webgl2-transition.test.ts` (optional browser check) |
+| WebGL2 pack | `feat/webgl2-transitions` | `src/transition/webgl2.ts`, `src/transition/webgl2-shaders.ts`, `test/webgl2-transition.test.ts` (optional browser check) |
 | PowerPoint COM refs | `feat/powerpoint-ref` | `benchmarks/powerpoint-ref/**` |
 
 Shared contracts (`src/animation/types.ts`, `src/transition/types.ts`) are frozen at the
