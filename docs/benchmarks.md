@@ -19,6 +19,10 @@ benchmarks, published claims, or committed fixtures.
 
 ## Fixture corpus
 
+Survey of public hard files (PowerPoint games, Excel esoterica, Word oddities, test
+corpora) with licenses and links:
+[`docs/research/difficult-ooxml.md`](./research/difficult-ooxml.md).
+
 ### A. Synthetic decks (generated in-repo, deterministic)
 
 A dev-only generator produces fixed-seed `.pptx` files with fixed zip timestamps so the
