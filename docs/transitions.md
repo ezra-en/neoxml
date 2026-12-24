@@ -1,0 +1,224 @@
+# Animation, transitions, Morph & video — architecture
+
+Goal: play and export PowerPoint animations/transitions with **high fidelity** while keeping
+`SlideScene` renderer-agnostic. Slides stay vector scenes; video is either an embedded media
+asset or an export format, never the document model.
+
+> Status: proposal + shared contracts (2026-12). Implementation is split across parallel
+> workstreams; see [Workstreams](#workstreams).
+
+## Pipeline
+
+```
+p:timing XML ──▶ SlideTimeline ──▶ sampleSlideAt(scene, timeline, timeMs) ──▶ effective SlideScene
+p:transition ──▶ TransitionDescriptor ──▶ 2D compositor / Morph sampler / WebGL2 shaders
+embedded media ──▶ MediaProvider + clock ─────────────────────────────────────┘
+                                   │
+                 live player (rAF, click steps) ── or ── fixed-fps export → encoder
+```
+
+All timing functions are **pure and deterministic**: callers pass explicit `timeMs` /
+`progress`. No wall clock inside samplers or compositors; `requestAnimationFrame` only
+drives a player clock that decides what `timeMs` to ask for.
+
+## Transition tiers
+
+| Tier | Meaning | Examples | Required renderer |
+|---|---|---|---|
+| 0 | 2D compositing / masks | cut, fade, push, wipe, split, cover/uncover, blinds, checkerboard, random bars, shape, wheel, dissolve | Canvas2D (clip + alpha + composite ops) |
+| 1 | Vector / affine | morph, flip, pan, reveal, cube approximation (flat faces) | Canvas2D via transforms or scene sampling |
+| 2 | 3D textured quads / projected geometry | cube, rotate, orbit, gallery, conveyor, ferris wheel, doors, window, prism, airplane, origami, prestige | WebGL2 / WebGPU / native GPU compositor |
+| 3 | Fragment / distortion shaders | ripple, honeycomb, vortex, glitter, shred, fracture, peel off, page curl, crush, drape, curtains, wind, fall over | GPU fragment shaders |
+
+**Fallback policy**
+
+- Renderers declare capabilities: `{ maxTier, kinds?, fallback?: true }`.
+- A requested effect that is not supported **never throws and never renders a blank
+  frame**: fall back down to the nearest supported tier (Tier 3/2 → 1 morph if requested
+  with scenes, else crossfade at Tier 0) and return `TransitionRenderResult.exact = false`
+  with `warning`. A warning is also surfaced on the frame/scene so callers can display
+  "unsupported transition".
+- Canvas2D compositor targets Tier 0 exactly; Tier 1 approximations are optional and must
+  be flagged `exact: false` when perspective is wrong. `cube` etc. on Canvas2D fall back
+  to fade/crossfade, not a broken half-3D effect.
+- GPU pack can implement Tier 2/3 shader effects; exactness vs PowerPoint is calibrated
+  separately (see Fidelity).
+
+## Renderer-agnostic contracts
+
+Shared types live in:
+
+- `packages/neoxml/src/animation/types.ts` — `SlideTimeline`, `AnimationTrack`,
+  `TimelineStep`, values/keyframes.
+- `packages/neoxml/src/transition/types.ts` — `TransitionTier`,
+  `TransitionDescriptor`, `TransitionRequest`, `TransitionFrameSource`,
+  `TransitionCapabilities`, `TransitionRenderResult`, `MorphResult`.
+
+`SlideScene.timeline?: SlideTimeline` carries parsed animation data next to the static
+scene (serializable JSON). Existing `SlideScene.transition`, `timing` summary, `actions`
+and hyperlink metadata remain for compatibility and quick inspection.
+
+### Transition descriptor
+
+```ts
+interface TransitionDescriptor {
+  kind: string;          // normalized lower-case effect: "fade" | "push" | "morph" | "cube" ...
+  tier: TransitionTier;  // classifier output
+  speed?: string;
+  durationMs?: number;
+  direction?: string;
+  option?: string;       // e.g. morph option "byObject" | "byWord" | "byChar"
+  raw?: Record<string, string>;
+}
+```
+
+`describeTransition(scene.transition)` returns `undefined` when there is no transition.
+`classifyTransition(kind)` maps any OOXML effect local name (including `p159:morph` /
+legacy names) to a tier; unknown names conservatively map to Tier 0 fallback fade with a
+warning.
+
+### Transition request / frame sources
+
+```ts
+interface TransitionFrameSource {
+  width: number;
+  height: number;
+  image?: CanvasImageSource | OffscreenCanvas;      // pre-rendered slide texture (GPU path)
+  draw?: (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => void; // 2D fallback
+}
+interface TransitionRequest {
+  effect: TransitionDescriptor;
+  progress: number; // 0..1
+  width: number;
+  height: number;
+  from: TransitionFrameSource;
+  to: TransitionFrameSource;
+}
+```
+
+### Implemented APIs (per workstream)
+
+- **2D compositor** `src/render/canvas2d-transition.ts`:
+  `renderTransition2D(ctx, request, options?): TransitionRenderResult`.
+  Implements Tier 0 effects with Canvas2D clip/mask/alpha/composite; handles resizing and
+  DPR via manual clips; falls back to `fade` for Tier > 0 (or crossfade if unknown).
+- **Morph** `src/transition/morph.ts`:
+  `sampleMorphScene(fromScene, toScene, transition | option, progress): MorphResult`.
+  Matches nodes by shape id → name → text/geometry heuristics; interpolates transform
+  (position/size/rotation/flip), opacity, solid fill/lines; unmatched nodes crossfade in/out;
+  text content differences fall back to alpha crossfade for the text node. Pure, returns
+  an effective `SlideScene`, never mutates inputs. `MorphResult` includes match counts and
+  whether fallback was used.
+- **GPU pack** `src/transition/webgl2.ts`:
+  `createWebGL2TransitionRenderer(canvas, options?) -> WebGL2TransitionRenderer` with
+  `capabilities`, `render(request): TransitionRenderResult`, `dispose()`. Takes the two
+  `TransitionFrameSource` frames into textures (drawing via `draw` to an offscreen 2D
+  canvas when `image` is absent) and renders the transition with fragment/vertex shaders.
+  Target set of shader effects: `cube`, `flip`, `doors`, `window`, `gallery`,
+  `rotate`, `orbit`, `ripple`, `vortex`, plus `fade`/`push`/`wipe`/fallback. Any
+  other effect falls back to crossfade with `exact: false`.
+- **Timeline parser** `src/animation/parse.ts`:
+  `parseSlideTimeline(root, context?) : SlideTimeline` (also wired into
+  `SceneBuilder.buildSlideInternal` → `scene.timeline`). Normalizes `p:timing` into
+  absolute autoplay times + click-step metadata.
+- **Sampler** `src/animation/sample.ts`:
+  `sampleSlideAt(scene, timeMs, options?): SlideScene` (or
+  `(scene, timeline, options)`; follow exported signature) — pure, returns an effective
+  scene at the given time, holding final values after tracks end according to `fill`.
+  Handles appear/disappear, fade/wipe/slide effects, motion paths, scale, rotate, color,
+  generic attr/set tracks, delays, repeats, autoReverse, accel/decel and keyframes.
+  Also optional click-step helper for manual playback.
+
+### Animation semantics (contract)
+
+- `AnimationTrack` targets one scene node id (cNvPr id matching scene node id). Text-build
+  tracks carry `textBuild`; sampler may apply a whole-node approximation until text-range
+  reveal ships, with a warning.
+- `startMs` is absolute on the **automatic playback schedule** (what an exported video /
+  autoplay sees). Click groups are chained by the parser so `timeMs` can sample the whole
+  sequence; `steps[]` records click-group boundaries and trigger targets for interactive
+  players.
+- `durationMs`, `delayMs`, `repeatCount` (finite), `repeatDurMs`, `autoReverse`, `fill`
+  (`hold`/`freeze`/`remove`), `accel`/`decel` (0..1 fractions) follow ECMA-376
+  `p:cTn` semantics. Indefinite repeats are capped during sampling (document cap).
+- Keyframe values: numbers for scalar attrs, `[r,g,b,a]`/RGBA-like arrays or strings for
+  colors, `{x,y}` for positions. Motion paths are normalized to slide-fraction offsets
+  `dx,dy` (1 = slide width/height) relative to the node's base position (parser converts
+  `p:animMotion/@path` + `pathEditMode`/`origin`; unsupported path commands warn and
+  skip that track).
+- Easing: ECMA-376 keyframe formulas and accel/decel percentage curves; unsupported
+  formulas fall back to linear and add a warning.
+- Unsupported behaviors parse into tracks with `kind: "unknown"` (or skipped) and produce
+  `SlideTimeline.warnings`; the sampler ignores unknown tracks without failing.
+
+## Playback, media and video export
+
+1. **Live player** (later layer): preload scene + timeline + fonts + media; rAF clock with
+   drift correction; expose `play()`, `pause()`, `seek(ms)`, `next()` (advance click
+   step), `previous()`; render static scene via `sampleSlideAt` then `renderSlide`.
+2. **Slide transitions**: render outgoing/incoming effective frames to textures/offscreens
+   at `t` (or export the whole timeline), build `TransitionRequest` with
+   `progress = t / duration`, call the chosen compositor (WebGL2 when available, else
+   Canvas2D fallback). Morph bypasses textures and uses `sampleMorphScene` then renders the
+   sampled scene.
+3. **Embedded media**: video/audio parts referenced by `p:video`/`p:audio` timing nodes
+   and media rels. Inject a `MediaProvider` (frame lookup by time; audio scheduling).
+   Live playback uses `<video>`/WebCodecs/WebAudio; offline export feeds decoded frames +
+   mixed audio. Poster frame shows when paused/unsupported.
+4. **Export**: fixed-step offline render at 30/60 fps (`t = frame / fps`), composite
+   transitions/animations, feed frames to WebCodecs/ffmpeg + mux audio. Never record the
+   live canvas in real time for canonical output. Keep slides as vector; video is output
+   only.
+
+## Fidelity strategy
+
+PowerPoint's animation engine and shader transitions are proprietary; the OOXML spec
+defines structure but not every default/easing ratio. Fidelity is therefore verified and
+calibrated empirically:
+
+1. **Model fidelity**: timeline parser coverage on public corpus (e.g. `Mouse Swift.ppsx`
+   182 triggers / 44 motion paths, `HowWeRefactor.pptx` 38 animations,
+   `transitions.pptx` morph/fade/push/wipe). Track parsed vs warned behaviors as corpus KPI.
+2. **Numeric fidelity**: synthetic decks with known timings assert exact sampled
+   transforms/opacity/colors at fixed `timeMs`.
+3. **PowerPoint reference fidelity (COM)**: on a Windows machine with PowerPoint installed,
+   `benchmarks/powerpoint-ref/` exports:
+   - static slide PNGs via `Slide.Export`;
+   - animation/transition reference video via `Presentation.CreateVideo` (fixed fps,
+     default slide duration/timings), then extracts frames with ffmpeg;
+   - metadata (slide count, size, video duration/fps).
+   These references are **local/private QA artifacts** (PowerPoint is not redistributable
+   / can't run in public CI); commit only small derived metrics or synthetic fixtures.
+   Compare sampled/rendered frames at matching times with pixelmatch/SSIM, plus duration
+   and advance timing. Use this loop to calibrate default easing, transition durations and
+   Morph matching.
+4. **Public CI**: synthetic known-geometry frame tests + our own snapshot regressions;
+   corpus robustness/warning census. No claim of pixel parity for shader transitions.
+5. **Capability honesty**: returns `exact: false` + warning on fallbacks; renderer can
+   expose which kinds it supports.
+
+## Workstreams / file ownership
+
+| Workstream | Branch/worktree | Owns |
+|---|---|---|
+| Timeline parser | `feat/timeline` | `src/animation/types.ts` (owner), `src/animation/parse.ts`, `src/scene/build.ts` integration, `test/timeline.test.ts` |
+| Animation sampler | `feat/animation-sample` | `src/animation/sample.ts`, `src/animation/easing.ts`, `test/animation-sample.test.ts` |
+| 2D transitions | `feat/transitions-2d` | `src/transition/describe.ts`, `src/render/canvas2d-transition.ts`, `test/transition2d.test.ts` |
+| Morph | `feat/morph` | `src/transition/morph.ts`, `test/morph.test.ts` |
+| WebGL2 pack | `feat/webgl2-transitions` | `src/transition/webgl2.ts`, `src/transition/shaders.ts`, `test/webgl2-transition.test.ts` (optional browser check) |
+| PowerPoint COM refs | `feat/powerpoint-ref` | `benchmarks/powerpoint-ref/**` |
+
+Shared contracts (`src/animation/types.ts`, `src/transition/types.ts`) are frozen at the
+start; additions must be optional and reported. Exports from `src/index.ts` /
+`src/canvas2d.ts` / package.json are integrated by the main thread at merge time.
+
+## Milestones
+
+1. Contracts + docs + worktrees (main).
+2. Timeline parser + sampler + 2D transitions + Morph + COM ref tooling (in parallel).
+3. Merge, public exports, corpus run + synthetic tests.
+4. WebGL2 pack + browser smoke; capability negotiation; player in harness with scrubber
+   and click-step advance.
+5. Media provider (video/audio) + fixed-fps export (WebCodecs/ffmpeg).
+6. PowerPoint COM calibration loop: frame/video diff reports; tune defaults; publish
+   which effects are approximate.

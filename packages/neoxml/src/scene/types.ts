@@ -7,6 +7,8 @@
  * 9525 EMU). Nothing in here refers to XML.
  */
 
+import type { SlideTimeline } from "../animation/types.ts";
+
 export interface RGBA {
   /** 0..255 */
   r: number;
@@ -524,6 +526,8 @@ export interface SlideScene {
   transition?: SceneTransition;
   /** Compact animation summary from `p:timing`; not rendered statically. */
   timing?: SceneTimingSummary;
+  /** Full normalized animation timeline from `p:timing` (see animation/parse.ts). */
+  timeline?: SlideTimeline;
   /** Slide-level actions collected from timing commands (`p:cmd`). */
   actions?: SceneSlideAction[];
   /** Non-fatal fidelity warnings (unsupported features encountered). */
