@@ -189,6 +189,18 @@ async function inspectPresentation(
   details.warningCount = warnings.length;
   details.warnings = warnings.slice(0, 20);
 
+  const timelines = scenes
+    .map((s) => s.timeline)
+    .filter((t): t is NonNullable<typeof t> => t !== undefined);
+  details.timelineTracks = timelines.reduce((n, t) => n + t.tracks.length, 0);
+  details.timelineSteps = timelines.reduce((n, t) => n + t.steps.length, 0);
+  const timelineWarnings = new Set<string>();
+  for (const t of timelines) for (const w of t.warnings) timelineWarnings.add(w);
+  details.timelineWarningCount = timelineWarnings.size;
+  if (timelineWarnings.size > 0) {
+    details.timelineWarnings = [...timelineWarnings].sort().slice(0, 8);
+  }
+
   // Raw save (no edits): every part must keep its compressed bytes.
   const saved = await timed(ms, "saveRaw", () => presentation.save());
   const rawCheck = checkRawPreserved(bytes, saved);
@@ -412,12 +424,13 @@ export function renderMarkdown(report: CorpusReport): string {
     `**${s.total} fixtures** — ok: **${s.ok}**, warn: **${s.warn}**, unsupported (expected): **${s.unsupported}**, fail: **${s.fail}**`,
   );
   lines.push("");
-  lines.push("| Fixture | Ext | Status | Slides/Parts | Nodes | Warnings | Open ms | Save ms | Round-trip | Notes |");
-  lines.push("|---|---|---:|---:|---:|---:|---:|---:|---|---|");
+  lines.push("| Fixture | Ext | Status | Slides/Parts | Nodes | Tracks | Warnings | Open ms | Save ms | Round-trip | Notes |");
+  lines.push("|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|");
   for (const r of report.fixtures) {
     const d = r.details;
     const count = d.slideCount !== undefined ? d.slideCount : d.parts !== undefined ? d.parts : "—";
     const nodes = d.sceneNodes !== undefined ? d.sceneNodes : "—";
+    const tracks = d.timelineTracks !== undefined ? d.timelineTracks : "—";
     const warnings = d.warningCount !== undefined ? d.warningCount : "—";
     const open = r.ms.open !== undefined ? r.ms.open.toFixed(1) : "—";
     const save = r.ms.saveRaw !== undefined ? r.ms.saveRaw.toFixed(1) : "—";
@@ -427,8 +440,26 @@ export function renderMarkdown(report: CorpusReport): string {
     if (typeof d.expectedError === "string") noteParts.push(`expected: ${d.expectedError}`);
     if (d.editOk === false) noteParts.push("edit round-trip issue");
     if (typeof d.xmlErrorCount === "number" && d.xmlErrorCount > 0) noteParts.push(`${d.xmlErrorCount} XML warnings`);
+    if (typeof d.timelineWarningCount === "number" && d.timelineWarningCount > 0) noteParts.push(`${d.timelineWarningCount} timeline warnings`);
     const note = noteParts.join("; ").replaceAll("|", "\\|");
-    lines.push(`| \`${r.id}\` | ${r.ext} | **${r.status}** | ${count} | ${nodes} | ${warnings} | ${open} | ${save} | ${rt} | ${note} |`);
+    lines.push(`| \`${r.id}\` | ${r.ext} | **${r.status}** | ${count} | ${nodes} | ${tracks} | ${warnings} | ${open} | ${save} | ${rt} | ${note} |`);
+  }
+  lines.push("");
+  lines.push("## Timeline parser warnings");
+  lines.push("");
+  const tlWarnings = new Map<string, number>();
+  for (const r of report.fixtures) {
+    const list = r.details.timelineWarnings;
+    if (Array.isArray(list)) {
+      for (const w of list) tlWarnings.set(String(w), (tlWarnings.get(String(w)) ?? 0) + 1);
+    }
+  }
+  if (tlWarnings.size === 0) {
+    lines.push("None.");
+  } else {
+    for (const [w, count] of [...tlWarnings.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30)) {
+      lines.push(`- ${count} fixture(s): \`${w}\``);
+    }
   }
   lines.push("");
   lines.push("## Warnings encountered (scene builder)");

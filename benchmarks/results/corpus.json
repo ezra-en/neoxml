@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-24T06:56:25.789Z",
+  "date": "2026-12-24T09:51:49.516Z",
   "runtime": "Bun 1.5.0",
   "platform": "win32-x64",
   "summary": {
@@ -22,9 +22,9 @@
       "bytes": 831961,
       "sha256Ok": true,
       "ms": {
-        "open": 2.047,
-        "unzipAll": 33.44,
-        "saveRaw": 2.774
+        "open": 2.349,
+        "unzipAll": 38.722,
+        "saveRaw": 2.45
       },
       "details": {
         "parts": 50,
@@ -45,9 +45,9 @@
       "bytes": 847839,
       "sha256Ok": true,
       "ms": {
-        "open": 0.328,
-        "unzipAll": 23.936,
-        "saveRaw": 1.038
+        "open": 0.331,
+        "unzipAll": 17.134,
+        "saveRaw": 1.041
       },
       "details": {
         "parts": 49,
@@ -68,10 +68,10 @@
       "bytes": 543113,
       "sha256Ok": true,
       "ms": {
-        "open": 3.889,
-        "parseAll": 2.033,
-        "sceneBuild": 11.397,
-        "saveRaw": 1.067
+        "open": 3.156,
+        "parseAll": 1.398,
+        "sceneBuild": 8.616,
+        "saveRaw": 0.898
       },
       "details": {
         "slideCount": 1,
@@ -79,6 +79,9 @@
         "sceneNodes": 0,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 541281,
         "edit": {
@@ -97,12 +100,12 @@
       "bytes": 1517471,
       "sha256Ok": true,
       "ms": {
-        "open": 1.545,
-        "parseAll": 14.39,
-        "sceneBuild": 85.125,
-        "saveRaw": 9.227,
-        "edit": 15.428,
-        "saveEdited": 4.097
+        "open": 1.13,
+        "parseAll": 9.381,
+        "sceneBuild": 68.964,
+        "saveRaw": 4.319,
+        "edit": 10.464,
+        "saveEdited": 2.31
       },
       "details": {
         "slideCount": 11,
@@ -118,6 +121,9 @@
           "unsupported geometry \"custGeom\"",
           "unsupported graphicFrame http://schemas.openxmlformats.org/presentationml/2006/ole"
         ],
+        "timelineTracks": 36,
+        "timelineSteps": 4,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 1515375,
         "edit": {
@@ -139,12 +145,12 @@
       "bytes": 100209,
       "sha256Ok": true,
       "ms": {
-        "open": 0.748,
-        "parseAll": 1.074,
-        "sceneBuild": 12.016,
-        "saveRaw": 0.373,
-        "edit": 7.027,
-        "saveEdited": 0.66
+        "open": 0.629,
+        "parseAll": 0.461,
+        "sceneBuild": 4.927,
+        "saveRaw": 0.274,
+        "edit": 2.565,
+        "saveEdited": 0.438
       },
       "details": {
         "slideCount": 2,
@@ -154,6 +160,9 @@
         "warnings": [
           "timing/animation present (not rendered)"
         ],
+        "timelineTracks": 1,
+        "timelineSteps": 1,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 98033,
         "edit": {
@@ -175,12 +184,12 @@
       "bytes": 30807,
       "sha256Ok": true,
       "ms": {
-        "open": 3.233,
-        "parseAll": 2.802,
-        "sceneBuild": 4.751,
-        "saveRaw": 0.248,
-        "edit": 5.5,
-        "saveEdited": 0.798
+        "open": 0.72,
+        "parseAll": 0.191,
+        "sceneBuild": 2.09,
+        "saveRaw": 0.158,
+        "edit": 2.483,
+        "saveEdited": 0.346
       },
       "details": {
         "slideCount": 1,
@@ -188,6 +197,9 @@
         "sceneNodes": 2,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 30807,
         "edit": {
@@ -209,12 +221,12 @@
       "bytes": 39917,
       "sha256Ok": true,
       "ms": {
-        "open": 1.603,
-        "parseAll": 1.238,
-        "sceneBuild": 8.395,
-        "saveRaw": 0.476,
-        "edit": 4.75,
-        "saveEdited": 0.662
+        "open": 0.721,
+        "parseAll": 0.405,
+        "sceneBuild": 5.678,
+        "saveRaw": 0.281,
+        "edit": 2.307,
+        "saveEdited": 0.396
       },
       "details": {
         "slideCount": 3,
@@ -222,6 +234,9 @@
         "sceneNodes": 10,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 38085,
         "edit": {
@@ -243,12 +258,12 @@
       "bytes": 144107,
       "sha256Ok": true,
       "ms": {
-        "open": 1.398,
-        "parseAll": 1.289,
-        "sceneBuild": 4.813,
-        "saveRaw": 0.623,
-        "edit": 3.566,
-        "saveEdited": 0.428
+        "open": 0.813,
+        "parseAll": 0.697,
+        "sceneBuild": 3.676,
+        "saveRaw": 0.294,
+        "edit": 1.936,
+        "saveEdited": 0.314
       },
       "details": {
         "slideCount": 2,
@@ -258,6 +273,9 @@
         "warnings": [
           "unsupported effectLst (ignored)"
         ],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 142275,
         "edit": {
@@ -279,12 +297,12 @@
       "bytes": 83320,
       "sha256Ok": true,
       "ms": {
-        "open": 0.695,
-        "parseAll": 1.693,
-        "sceneBuild": 9.734,
-        "saveRaw": 0.353,
-        "edit": 15.793,
-        "saveEdited": 1.155
+        "open": 0.55,
+        "parseAll": 1.227,
+        "sceneBuild": 9.413,
+        "saveRaw": 0.256,
+        "edit": 12.995,
+        "saveEdited": 1.269
       },
       "details": {
         "slideCount": 1,
@@ -295,6 +313,9 @@
           "SmartArt \"Diagram 6\": diagram drawing relationship not found for \"ppt/diagrams/data1.xml\" (skipped)",
           "timing/animation present (not rendered)"
         ],
+        "timelineTracks": 51,
+        "timelineSteps": 9,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 81488,
         "edit": {
@@ -316,12 +337,12 @@
       "bytes": 73518,
       "sha256Ok": true,
       "ms": {
-        "open": 1.012,
-        "parseAll": 0.939,
-        "sceneBuild": 11.885,
-        "saveRaw": 0.551,
-        "edit": 3.752,
-        "saveEdited": 0.538
+        "open": 0.549,
+        "parseAll": 0.196,
+        "sceneBuild": 5.269,
+        "saveRaw": 0.272,
+        "edit": 2.777,
+        "saveEdited": 0.366
       },
       "details": {
         "slideCount": 1,
@@ -332,6 +353,9 @@
           "chart \"Chart 5\": 3D chart \"bar3DChart\" rendered as a 2D approximation",
           "timing/animation present (not rendered)"
         ],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 71686,
         "edit": {
@@ -353,12 +377,12 @@
       "bytes": 62981,
       "sha256Ok": true,
       "ms": {
-        "open": 1.07,
-        "parseAll": 0.288,
-        "sceneBuild": 3.524,
-        "saveRaw": 0.39,
-        "edit": 3.074,
-        "saveEdited": 0.509
+        "open": 0.551,
+        "parseAll": 0.149,
+        "sceneBuild": 1.939,
+        "saveRaw": 0.279,
+        "edit": 1.801,
+        "saveEdited": 0.305
       },
       "details": {
         "slideCount": 1,
@@ -366,6 +390,9 @@
         "sceneNodes": 2,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 59853,
         "edit": {
@@ -387,12 +414,12 @@
       "bytes": 235317,
       "sha256Ok": true,
       "ms": {
-        "open": 0.89,
-        "parseAll": 1.872,
-        "sceneBuild": 8.677,
-        "saveRaw": 0.573,
-        "edit": 7.859,
-        "saveEdited": 0.687
+        "open": 0.555,
+        "parseAll": 2.228,
+        "sceneBuild": 9.503,
+        "saveRaw": 0.369,
+        "edit": 4.405,
+        "saveEdited": 0.555
       },
       "details": {
         "slideCount": 2,
@@ -403,6 +430,9 @@
           "unsupported graphicFrame http://schemas.openxmlformats.org/drawingml/2006/compatibility",
           "unsupported graphicFrame http://schemas.openxmlformats.org/presentationml/2006/ole"
         ],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 233485,
         "edit": {
@@ -424,10 +454,10 @@
       "bytes": 201418,
       "sha256Ok": true,
       "ms": {
-        "open": 0.727,
-        "parseAll": 0.672,
-        "sceneBuild": 2.943,
-        "saveRaw": 0.332
+        "open": 0.45,
+        "parseAll": 0.226,
+        "sceneBuild": 2.267,
+        "saveRaw": 0.208
       },
       "details": {
         "slideCount": 1,
@@ -437,6 +467,9 @@
         "warnings": [
           "timing/animation present (not rendered)"
         ],
+        "timelineTracks": 3,
+        "timelineSteps": 3,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 199586,
         "edit": {
@@ -455,10 +488,10 @@
       "bytes": 41382,
       "sha256Ok": true,
       "ms": {
-        "open": 0.618,
-        "parseAll": 0.193,
-        "sceneBuild": 5.969,
-        "saveRaw": 0.41
+        "open": 0.55,
+        "parseAll": 0.162,
+        "sceneBuild": 3.593,
+        "saveRaw": 0.176
       },
       "details": {
         "slideCount": 1,
@@ -466,6 +499,9 @@
         "sceneNodes": 6,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 39550,
         "edit": {
@@ -484,12 +520,12 @@
       "bytes": 44410,
       "sha256Ok": true,
       "ms": {
-        "open": 1.025,
-        "parseAll": 0.369,
-        "sceneBuild": 8.683,
-        "saveRaw": 0.28,
-        "edit": 3.549,
-        "saveEdited": 0.55
+        "open": 0.461,
+        "parseAll": 0.161,
+        "sceneBuild": 1.592,
+        "saveRaw": 0.168,
+        "edit": 2.059,
+        "saveEdited": 0.284
       },
       "details": {
         "slideCount": 1,
@@ -497,6 +533,9 @@
         "sceneNodes": 2,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 42578,
         "edit": {
@@ -518,12 +557,12 @@
       "bytes": 55297,
       "sha256Ok": true,
       "ms": {
-        "open": 0.65,
-        "parseAll": 0.204,
-        "sceneBuild": 2.118,
-        "saveRaw": 0.383,
-        "edit": 2.729,
-        "saveEdited": 0.486
+        "open": 0.371,
+        "parseAll": 0.181,
+        "sceneBuild": 1.467,
+        "saveRaw": 0.163,
+        "edit": 1.464,
+        "saveEdited": 0.334
       },
       "details": {
         "slideCount": 1,
@@ -531,6 +570,9 @@
         "sceneNodes": 2,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 53465,
         "edit": {
@@ -552,10 +594,10 @@
       "bytes": 651648,
       "sha256Ok": true,
       "ms": {
-        "open": 1.079,
-        "parseAll": 0.289,
-        "sceneBuild": 3.489,
-        "saveRaw": 0.766
+        "open": 0.598,
+        "parseAll": 0.144,
+        "sceneBuild": 1.892,
+        "saveRaw": 0.57
       },
       "details": {
         "slideCount": 1,
@@ -563,6 +605,9 @@
         "sceneNodes": 1,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 649816,
         "edit": {
@@ -581,12 +626,12 @@
       "bytes": 1046067,
       "sha256Ok": true,
       "ms": {
-        "open": 2.222,
-        "parseAll": 33.576,
-        "sceneBuild": 146.586,
-        "saveRaw": 1.172,
-        "edit": 3.581,
-        "saveEdited": 1.877
+        "open": 1.235,
+        "parseAll": 15.884,
+        "sceneBuild": 90.777,
+        "saveRaw": 3.088,
+        "edit": 3.175,
+        "saveEdited": 1.984
       },
       "details": {
         "slideCount": 48,
@@ -599,6 +644,9 @@
           "unsupported effectLst (ignored)",
           "unsupported geometry \"custGeom\""
         ],
+        "timelineTracks": 109,
+        "timelineSteps": 29,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 1044235,
         "edit": {
@@ -620,12 +668,12 @@
       "bytes": 2059644,
       "sha256Ok": true,
       "ms": {
-        "open": 3.504,
-        "parseAll": 285.567,
-        "sceneBuild": 387.443,
-        "saveRaw": 1.893,
-        "edit": 5.139,
-        "saveEdited": 2.302
+        "open": 2.898,
+        "parseAll": 240.989,
+        "sceneBuild": 277.357,
+        "saveRaw": 1.304,
+        "edit": 4.351,
+        "saveEdited": 2.371
       },
       "details": {
         "slideCount": 28,
@@ -638,6 +686,9 @@
           "unsupported geometry \"custGeom\"",
           "unsupported geometry \"flowChartManualInput\""
         ],
+        "timelineTracks": 300,
+        "timelineSteps": 67,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 2057811,
         "edit": {
@@ -659,9 +710,9 @@
       "bytes": 133304,
       "sha256Ok": true,
       "ms": {
-        "open": 0.199,
-        "unzipAll": 5.861,
-        "saveRaw": 0.147
+        "open": 0.18,
+        "unzipAll": 5.93,
+        "saveRaw": 0.101
       },
       "details": {
         "parts": 44,
@@ -682,9 +733,9 @@
       "bytes": 139427,
       "sha256Ok": true,
       "ms": {
-        "open": 0.187,
-        "unzipAll": 5.426,
-        "saveRaw": 0.218
+        "open": 0.1,
+        "unzipAll": 3.015,
+        "saveRaw": 0.112
       },
       "details": {
         "parts": 20,
@@ -705,9 +756,9 @@
       "bytes": 22416,
       "sha256Ok": true,
       "ms": {
-        "open": 0.089,
-        "unzipAll": 3.826,
-        "saveRaw": 0.088
+        "open": 0.055,
+        "unzipAll": 3.792,
+        "saveRaw": 0.042
       },
       "details": {
         "parts": 16,
@@ -728,9 +779,9 @@
       "bytes": 13754,
       "sha256Ok": true,
       "ms": {
-        "open": 0.119,
-        "unzipAll": 1.981,
-        "saveRaw": 0.061
+        "open": 0.072,
+        "unzipAll": 1.818,
+        "saveRaw": 0.037
       },
       "details": {
         "parts": 11,
@@ -751,9 +802,9 @@
       "bytes": 36691,
       "sha256Ok": true,
       "ms": {
-        "open": 0.092,
-        "unzipAll": 5.061,
-        "saveRaw": 0.134
+        "open": 0.084,
+        "unzipAll": 6.309,
+        "saveRaw": 0.09
       },
       "details": {
         "parts": 21,
@@ -774,9 +825,9 @@
       "bytes": 17241,
       "sha256Ok": true,
       "ms": {
-        "open": 0.094,
-        "unzipAll": 2.742,
-        "saveRaw": 0.052
+        "open": 0.099,
+        "unzipAll": 4.318,
+        "saveRaw": 0.091
       },
       "details": {
         "parts": 13,
@@ -797,10 +848,10 @@
       "bytes": 62064,
       "sha256Ok": true,
       "ms": {
-        "open": 0.494,
-        "parseAll": 0.152,
-        "sceneBuild": 1.178,
-        "saveRaw": 0.096
+        "open": 0.979,
+        "parseAll": 0.357,
+        "sceneBuild": 2.386,
+        "saveRaw": 0.123
       },
       "details": {
         "slideCount": 1,
@@ -808,6 +859,9 @@
         "sceneNodes": 0,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 60232,
         "edit": {
@@ -826,10 +880,10 @@
       "bytes": 44486,
       "sha256Ok": true,
       "ms": {
-        "open": 0.529,
-        "parseAll": 0.125,
-        "sceneBuild": 1.825,
-        "saveRaw": 0.082
+        "open": 0.715,
+        "parseAll": 0.226,
+        "sceneBuild": 3.837,
+        "saveRaw": 0.165
       },
       "details": {
         "slideCount": 1,
@@ -837,6 +891,9 @@
         "sceneNodes": 4,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 42654,
         "edit": {
@@ -855,10 +912,10 @@
       "bytes": 77751,
       "sha256Ok": true,
       "ms": {
-        "open": 0.526,
-        "parseAll": 0.171,
-        "sceneBuild": 1.417,
-        "saveRaw": 0.067
+        "open": 0.669,
+        "parseAll": 0.194,
+        "sceneBuild": 1.895,
+        "saveRaw": 0.101
       },
       "details": {
         "slideCount": 1,
@@ -866,6 +923,9 @@
         "sceneNodes": 1,
         "warningCount": 0,
         "warnings": [],
+        "timelineTracks": 0,
+        "timelineSteps": 0,
+        "timelineWarningCount": 0,
         "roundTripOk": true,
         "savedBytes": 75919,
         "edit": {
@@ -884,9 +944,9 @@
       "bytes": 8250,
       "sha256Ok": true,
       "ms": {
-        "open": 0.054,
-        "unzipAll": 1.078,
-        "saveRaw": 0.097
+        "open": 0.175,
+        "unzipAll": 1.215,
+        "saveRaw": 0.036
       },
       "details": {
         "parts": 9,
@@ -907,9 +967,9 @@
       "bytes": 12385,
       "sha256Ok": true,
       "ms": {
-        "open": 0.203,
-        "unzipAll": 1.523,
-        "saveRaw": 0.164
+        "open": 0.181,
+        "unzipAll": 2.251,
+        "saveRaw": 0.245
       },
       "details": {
         "parts": 11,
@@ -930,9 +990,9 @@
       "bytes": 18079,
       "sha256Ok": true,
       "ms": {
-        "open": 0.09,
-        "unzipAll": 2.002,
-        "saveRaw": 0.079
+        "open": 0.113,
+        "unzipAll": 6.517,
+        "saveRaw": 0.053
       },
       "details": {
         "parts": 19,
@@ -953,9 +1013,9 @@
       "bytes": 18773,
       "sha256Ok": true,
       "ms": {
-        "open": 0.073,
-        "unzipAll": 3.893,
-        "saveRaw": 0.061
+        "open": 0.074,
+        "unzipAll": 2.81,
+        "saveRaw": 0.04
       },
       "details": {
         "parts": 19,
@@ -976,9 +1036,9 @@
       "bytes": 11795,
       "sha256Ok": true,
       "ms": {
-        "open": 0.14,
-        "unzipAll": 1.68,
-        "saveRaw": 0.085
+        "open": 0.079,
+        "unzipAll": 0.994,
+        "saveRaw": 0.038
       },
       "details": {
         "parts": 25,
@@ -999,9 +1059,9 @@
       "bytes": 19191,
       "sha256Ok": true,
       "ms": {
-        "open": 0.154,
-        "unzipAll": 3.139,
-        "saveRaw": 0.096
+        "open": 0.086,
+        "unzipAll": 1.73,
+        "saveRaw": 0.053
       },
       "details": {
         "parts": 28,
@@ -1022,9 +1082,9 @@
       "bytes": 36163,
       "sha256Ok": true,
       "ms": {
-        "open": 0.112,
-        "unzipAll": 11.399,
-        "saveRaw": 0.16
+        "open": 0.061,
+        "unzipAll": 6.746,
+        "saveRaw": 0.101
       },
       "details": {
         "parts": 15,
@@ -1045,9 +1105,9 @@
       "bytes": 46097,
       "sha256Ok": true,
       "ms": {
-        "open": 0.115,
-        "unzipAll": 9.084,
-        "saveRaw": 0.118
+        "open": 0.059,
+        "unzipAll": 4.978,
+        "saveRaw": 0.054
       },
       "details": {
         "parts": 20,
@@ -1068,9 +1128,9 @@
       "bytes": 232792,
       "sha256Ok": true,
       "ms": {
-        "open": 0.171,
-        "unzipAll": 53.036,
-        "saveRaw": 0.237
+        "open": 0.147,
+        "unzipAll": 41.381,
+        "saveRaw": 0.174
       },
       "details": {
         "parts": 40,
@@ -1091,9 +1151,9 @@
       "bytes": 32381,
       "sha256Ok": true,
       "ms": {
-        "open": 0.067,
-        "unzipAll": 7.923,
-        "saveRaw": 0.088
+        "open": 0.054,
+        "unzipAll": 8.303,
+        "saveRaw": 0.039
       },
       "details": {
         "parts": 14,
@@ -1114,9 +1174,9 @@
       "bytes": 58222,
       "sha256Ok": true,
       "ms": {
-        "open": 0.085,
-        "unzipAll": 2.345,
-        "saveRaw": 0.067
+        "open": 0.063,
+        "unzipAll": 2.15,
+        "saveRaw": 0.053
       },
       "details": {
         "parts": 17,
@@ -1137,9 +1197,9 @@
       "bytes": 22043,
       "sha256Ok": true,
       "ms": {
-        "open": 0.113,
-        "unzipAll": 5.091,
-        "saveRaw": 0.076
+        "open": 0.078,
+        "unzipAll": 5.057,
+        "saveRaw": 0.051
       },
       "details": {
         "parts": 27,
@@ -1160,9 +1220,9 @@
       "bytes": 49720,
       "sha256Ok": true,
       "ms": {
-        "open": 0.168,
-        "unzipAll": 3.898,
-        "saveRaw": 0.097
+        "open": 0.074,
+        "unzipAll": 3.386,
+        "saveRaw": 0.039
       },
       "details": {
         "parts": 18,
@@ -1183,9 +1243,9 @@
       "bytes": 29453,
       "sha256Ok": true,
       "ms": {
-        "open": 0.074,
-        "unzipAll": 3.086,
-        "saveRaw": 0.069
+        "open": 0.076,
+        "unzipAll": 2.913,
+        "saveRaw": 0.039
       },
       "details": {
         "parts": 17,
@@ -1206,9 +1266,9 @@
       "bytes": 59555,
       "sha256Ok": true,
       "ms": {
-        "open": 0.205,
-        "unzipAll": 4.16,
-        "saveRaw": 0.117
+        "open": 0.093,
+        "unzipAll": 2.547,
+        "saveRaw": 0.076
       },
       "details": {
         "parts": 25,
@@ -1259,9 +1319,9 @@
       "bytes": 9868,
       "sha256Ok": true,
       "ms": {
-        "open": 0.072,
-        "unzipAll": 1.548,
-        "saveRaw": 0.052
+        "open": 0.066,
+        "unzipAll": 1.716,
+        "saveRaw": 0.035
       },
       "details": {
         "parts": 11,
@@ -1282,9 +1342,9 @@
       "bytes": 9856,
       "sha256Ok": true,
       "ms": {
-        "open": 0.059,
-        "unzipAll": 1.277,
-        "saveRaw": 0.038
+        "open": 0.047,
+        "unzipAll": 1.329,
+        "saveRaw": 0.025
       },
       "details": {
         "parts": 11,
@@ -1305,9 +1365,9 @@
       "bytes": 9940,
       "sha256Ok": true,
       "ms": {
-        "open": 0.111,
-        "unzipAll": 1.476,
-        "saveRaw": 0.095
+        "open": 0.054,
+        "unzipAll": 1.374,
+        "saveRaw": 0.024
       },
       "details": {
         "parts": 11,
@@ -1328,12 +1388,12 @@
       "bytes": 9369080,
       "sha256Ok": true,
       "ms": {
-        "open": 1.434,
-        "parseAll": 496.339,
-        "sceneBuild": 626.21,
-        "saveRaw": 10.584,
-        "edit": 6.958,
-        "saveEdited": 7.952
+        "open": 1.351,
+        "parseAll": 389.569,
+        "sceneBuild": 488.275,
+        "saveRaw": 5.642,
+        "edit": 6.62,
+        "saveEdited": 6.348
       },
       "details": {
         "slideCount": 74,
@@ -1345,6 +1405,13 @@
           "unsupported effectLst (ignored)",
           "unsupported fill \"blipFill\" on shape (using none)",
           "unsupported geometry \"custGeom\""
+        ],
+        "timelineTracks": 3460,
+        "timelineSteps": 165,
+        "timelineWarningCount": 2,
+        "timelineWarnings": [
+          "timeline: timeline duration clamped to 3600000 ms",
+          "timeline: timeline schedule clamped to 3600000 ms"
         ],
         "roundTripOk": true,
         "savedBytes": 9367248,

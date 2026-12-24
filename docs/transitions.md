@@ -4,8 +4,9 @@ Goal: play and export PowerPoint animations/transitions with **high fidelity** w
 `SlideScene` renderer-agnostic. Slides stay vector scenes; video is either an embedded media
 asset or an export format, never the document model.
 
-> Status: proposal + shared contracts (2026-12). Implementation is split across parallel
-> workstreams; see [Workstreams](#workstreams).
+> Status: core modules implemented (2026-12-24) — timeline parser, sampler, 2D transitions,
+> Morph, WebGL2 pack and PowerPoint COM reference tooling are merged. Player, media,
+> fixed-fps export and calibration remain. See [Workstreams](#workstreams).
 
 ## Pipeline
 
@@ -214,11 +215,11 @@ start; additions must be optional and reported. Exports from `src/index.ts` /
 
 ## Milestones
 
-1. Contracts + docs + worktrees (main).
-2. Timeline parser + sampler + 2D transitions + Morph + COM ref tooling (in parallel).
-3. Merge, public exports, corpus run + synthetic tests.
-4. WebGL2 pack + browser smoke; capability negotiation; player in harness with scrubber
-   and click-step advance.
+1. ~~Contracts + docs + worktrees~~ (done: `5cf731c`).
+2. ~~Timeline parser + sampler + 2D transitions + Morph + WebGL2 + COM ref tooling~~ (done).
+3. ~~Merge, public exports, corpus run + synthetic tests~~ (done: 530 tests, corpus 47 ok / 2 expected unsupported; timeline tracks reported per fixture).
+4. Player in harness (scrubber, play/pause, click-step advance) + Capability negotiation wiring.
 5. Media provider (video/audio) + fixed-fps export (WebCodecs/ffmpeg).
-6. PowerPoint COM calibration loop: frame/video diff reports; tune defaults; publish
-   which effects are approximate.
+6. PowerPoint COM calibration loop: capture reference frames/videos with `bun run ref:powerpoint`,
+   diff against `sampleSlideAt` / transition renderers; tune defaults/easing; publish which
+   effects are approximate.

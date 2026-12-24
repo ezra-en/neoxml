@@ -199,6 +199,50 @@ for (const element of flattenElements(slide.elements)) {
 `slide.elements` reflects what is on the slide itself (EMU). Use `SceneBuilder` for
 inherited values resolved to pixels.
 
+### Animate, transition and morph
+
+`SlideScene.timeline` carries a normalized `SlideTimeline` parsed from `p:timing`;
+sampling is pure and deterministic at an explicit `timeMs` (no wall clock):
+
+```ts
+import { sampleSlideAt, sampleMorphScene, describeTransition } from "neoxml";
+import { renderTransition2D } from "neoxml/canvas2d";
+
+const frame = sampleSlideAt(scene, 1200); // effective SlideScene at 1.2s
+renderSlide(ctx, frame, { images });
+
+// Slide transition: Canvas2D Tier-0 effects (fade/push/wipe/etc.) with honest fallback
+const effect = describeTransition(scene2.transition);
+if (effect) {
+  const result = renderTransition2D(ctx, {
+    effect,
+    progress: 0.5,
+    width: scene.width,
+    height: scene.height,
+    from: { width: scene.width, height: scene.height, draw: (c) => renderSlide(c, frame, { images }) },
+    to: { width: scene2.width, height: scene2.height, draw: (c) => renderSlide(c, scene2, { images }) },
+  });
+  if (!result.exact) console.warn(result.warning);
+}
+
+// Morph is vector-level, not a texture shader:
+const morph = sampleMorphScene(scene1, scene2, scene2.transition, 0.5);
+renderSlide(ctx, morph.scene, { images });
+```
+
+For 3D/shader transitions (`cube`, `flip`, `doors`, `gallery`, `rotate`, `orbit`, `ripple`,
+`vortex`, plus `fade`/`push`/`wipe`), use the optional WebGL2 compositor:
+
+```ts
+import { createWebGL2TransitionRenderer } from "neoxml/webgl2";
+
+const gpu = createWebGL2TransitionRenderer(canvas);
+gpu.render({ effect, progress, width, height, from, to }); // falls back to fade with exact:false
+```
+
+Timeline parsing, sampler math, transition tiers and the fidelity plan are documented in
+[`docs/transitions.md`](https://github.com/ezra-en/neoxml/blob/main/docs/transitions.md).
+
 ### Lower-level pieces
 
 ```ts
@@ -222,8 +266,10 @@ import {
 | Document model | `Presentation`, `Slide`, `SlideElement`, `flattenElements` | `neoxml` |
 | Scene graph | `SceneBuilder`, `buildSlideScene`, `SlideScene`, `SceneNode`, `SceneText` | `neoxml` |
 | Text layout | `layoutText`, `TextMeasurer`, `FontSpec` | `neoxml` |
-| Editing | `EditableDocument`, `hitTest`, `NodeTransformPatch` | `neoxml` |
-| Canvas2D backend | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer` | `neoxml/canvas2d` |
+| Animation | `SlideTimeline`, `parseSlideTimeline`, `sampleSlideAt`, `sampleTimelineDuration` | `neoxml` |
+| Transitions | `describeTransition`, `classifyTransition`, `sampleMorphScene` | `neoxml` |
+| Canvas2D backend | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer`, `renderTransition2D` | `neoxml/canvas2d` |
+| WebGL2 transitions | `createWebGL2TransitionRenderer`, `WEBGL2_TRANSITION_CAPABILITIES` | `neoxml/webgl2` |
 
 **What the scene resolves:** theme, master and layout inheritance; solid, linear and
 radial fills; images with crop and `alphaModFix` opacity; tables with grid sizing and row
@@ -261,6 +307,9 @@ published package; they can score any deck you supply.
 - Renderer-agnostic `SlideScene` with measured text layout
 - ChartML parsing (cached values, series, categories, legend, titles) and Canvas2D chart rendering
 - SmartArt diagram rendering from pre-rendered drawing parts (shapes, text, fills, pictures, groups)
+- Full `p:timing` timeline parser (triggers, click steps, behaviors, keyframes, motion paths, text builds)
+- Deterministic animation sampler (`sampleSlideAt`) for appear/exit, fade/wipe/slide, motion, scale, rotate, color, set/attr
+- Slide transitions: descriptor classifier, Canvas2D Tier-0 compositor, vector Morph sampler, WebGL2 3D/distortion shader pack
 - Slide transitions, timing/animation summary and hyperlink/action metadata on `SlideScene`
 - Canvas2D renderer (optional subpath)
 - Transform editing of top-level shapes with hit-testing, preview and undo/redo
@@ -269,7 +318,8 @@ published package; they can score any deck you supply.
 
 | Area | Missing |
 |---|---|
-| Rendering | OLE, video/audio, transition/animation playback, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
+| Rendering | OLE, video/audio playback, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
+| Playback | Player clock/scrubber/click-step UI, media provider, fixed-fps video export, PowerPoint calibration of defaults/easing |
 | Editing | Inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping |
 | APIs | Typed CRUD domain objects, object-level slide and shape generation |
 | Formats | `.docx` and `.xlsx` object models |
