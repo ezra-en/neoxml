@@ -80,7 +80,7 @@ byte-preserved in their compressed form.
 - **Previews and viewers**: render slides client-side, without uploading files to a conversion service.
 
 **Not the right tool yet if you need** to generate decks from scratch, rewrite text
-content through a high-level API, or render charts, SmartArt or animations.
+content through a high-level API, or render SmartArt or animations.
 
 **Non-goals**
 
@@ -227,7 +227,8 @@ import {
 
 **What the scene resolves:** theme, master and layout inheritance; solid, linear and
 radial fills; images with crop and `alphaModFix` opacity; tables with grid sizing and row
-auto-grow; groups and connectors; rich text (runs, wrapping, hyphen breaks, justification,
+auto-grow; charts (2D bar/column, line, area, pie, doughnut and basic scatter from cached
+values); groups and connectors; rich text (runs, wrapping, hyphen breaks, justification,
 bullets, vertical anchors, `normAutofit`); position, rotation and flip.
 
 ## Benchmarks
@@ -249,6 +250,7 @@ published package; they can score any deck you supply.
 - OPC read/write, Zip64 reading, lazy inflate, save that preserves untouched compressed streams
 - PresentationML slide/element model with theme/master/layout inheritance
 - Renderer-agnostic `SlideScene` with measured text layout
+- ChartML parsing (cached values, series, categories, legend, titles) and Canvas2D chart rendering
 - Canvas2D renderer (optional subpath)
 - Transform editing of top-level shapes with hit-testing, preview and undo/redo
 
@@ -256,7 +258,7 @@ published package; they can score any deck you supply.
 
 | Area | Missing |
 |---|---|
-| Rendering | Charts, SmartArt, OLE, video/audio, transitions/animations, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes |
+| Rendering | SmartArt, OLE, video/audio, transitions/animations, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
 | Editing | Inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping |
 | APIs | Typed CRUD domain objects, object-level slide and shape generation |
 | Formats | `.docx` and `.xlsx` object models |

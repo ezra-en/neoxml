@@ -26,6 +26,8 @@ import type {
   LaidOutLine,
   Paint,
   RGBA,
+  SceneChart,
+  SceneChartNode,
   SceneConnectorNode,
   SceneNode,
   ScenePictureNode,
@@ -882,6 +884,975 @@ function recordMissing(stats: RenderStats, seen: Set<string>, part: string): voi
 }
 
 // ---------------------------------------------------------------------------
+// Charts
+// ---------------------------------------------------------------------------
+
+const DEFAULT_CHART_PALETTE: readonly RGBA[] = [
+  { r: 68, g: 114, b: 196, a: 1 },
+  { r: 237, g: 125, b: 49, a: 1 },
+  { r: 165, g: 165, b: 165, a: 1 },
+  { r: 255, g: 192, b: 0, a: 1 },
+  { r: 91, g: 155, b: 213, a: 1 },
+  { r: 112, g: 173, b: 71, a: 1 },
+  { r: 38, g: 68, b: 120, a: 1 },
+  { r: 255, g: 102, b: 255, a: 1 },
+];
+const CHART_TEXT_COLOR: RGBA = { r: 64, g: 64, b: 64, a: 1 };
+const CHART_MUTED_COLOR: RGBA = { r: 112, g: 112, b: 112, a: 1 };
+const CHART_GRID_COLOR: RGBA = { r: 217, g: 217, b: 217, a: 1 };
+const CHART_AXIS_COLOR: RGBA = { r: 160, g: 160, b: 160, a: 1 };
+const CHART_LIGHT_TEXT: RGBA = { r: 255, g: 255, b: 255, a: 1 };
+
+interface ChartRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface ChartLegendEntry {
+  label: string;
+  color: RGBA;
+}
+
+interface ChartLegendLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  orientation: "vertical" | "horizontal";
+}
+
+interface ChartScale {
+  min: number;
+  max: number;
+  step: number;
+  ticks: number[];
+}
+
+interface ChartSeriesPlot {
+  low: Array<number | null>;
+  high: Array<number | null>;
+}
+
+function chartPaletteColor(chart: SceneChart, index: number, alpha = 1): RGBA {
+  const palette =
+    chart.palette && chart.palette.length > 0
+      ? chart.palette
+      : DEFAULT_CHART_PALETTE;
+  const len = palette.length;
+  const idx = len > 0 ? ((index % len) + len) % len : 0;
+  const base = palette[idx] ?? DEFAULT_CHART_PALETTE[0]!;
+  return alpha === 1 ? base : { ...base, a: base.a * alpha };
+}
+
+function chartSeriesColor(chart: SceneChart, index: number, alpha = 1): RGBA {
+  const base =
+    chart.series[index]?.color ?? chartPaletteColor(chart, index);
+  return alpha === 1 ? base : { ...base, a: base.a * alpha };
+}
+
+function chartFont(size: number, bold = false): string {
+  return buildCanvasFont({
+    fontSize: Math.max(1, size),
+    fontFamily: "Arial, sans-serif",
+    bold,
+    italic: false,
+  });
+}
+
+function formatChartNumber(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded === 0) return "0";
+  if (Number.isInteger(rounded)) return String(rounded);
+  return rounded.toFixed(2).replace(/\.?0+$/, "");
+}
+
+function formatChartPercent(value: number): string {
+  return `${formatChartNumber(value * 100)}%`;
+}
+
+function normalizeTick(value: number, step: number): number {
+  const rounded = Math.round(value / step) * step;
+  const abs = Math.abs(rounded);
+  if (abs < step * 1e-9) return 0;
+  if (abs >= 1e6) return Math.round(rounded);
+  return Number(rounded.toPrecision(12));
+}
+
+function computeChartScale(dataMin: number, dataMax: number): ChartScale {
+  let min = Number.isFinite(dataMin) ? Math.min(0, dataMin) : 0;
+  let max = Number.isFinite(dataMax) ? Math.max(0, dataMax) : 0;
+  if (min === max) max = min === 0 ? 1 : max + 1;
+  const span = max - min;
+  const rough = span / 4;
+  const magnitude = Math.pow(
+    10,
+    Math.floor(Math.log10(Math.max(rough, 1e-12))),
+  );
+  const residual = rough / magnitude;
+  let factor: number;
+  if (residual <= 1) factor = 1;
+  else if (residual <= 2) factor = 2;
+  else if (residual <= 2.5) factor = 2.5;
+  else if (residual <= 5) factor = 5;
+  else factor = 10;
+  let step = factor * magnitude;
+  if (!(step > 0) || !Number.isFinite(step)) step = 1;
+  let niceMin = Math.floor(min / step) * step;
+  let niceMax = Math.ceil(max / step) * step;
+  if (niceMax === niceMin) niceMax = niceMin + step;
+  let count = Math.round((niceMax - niceMin) / step);
+  while (count > 12) {
+    step *= 2;
+    niceMin = Math.floor(min / step) * step;
+    niceMax = Math.ceil(max / step) * step;
+    count = Math.round((niceMax - niceMin) / step);
+  }
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i++) {
+    ticks.push(normalizeTick(niceMin + i * step, step));
+  }
+  return { min: niceMin, max: niceMax, step, ticks };
+}
+
+function chartLegendEntries(chart: SceneChart): ChartLegendEntry[] {
+  if (chart.type === "pie" || chart.type === "doughnut") {
+    const series = chart.series[0];
+    if (!series) return [];
+    const cats = series.categories ?? chart.categories;
+    const count = Math.max(
+      cats.length,
+      series.values.length,
+      chart.categories.length,
+    );
+    const entries: ChartLegendEntry[] = [];
+    for (let i = 0; i < count; i++) {
+      const label = cats[i] ?? chart.categories[i] ?? String(i + 1);
+      entries.push({ label, color: chartPaletteColor(chart, i) });
+    }
+    return entries;
+  }
+  const entries: ChartLegendEntry[] = [];
+  for (let i = 0; i < chart.series.length; i++) {
+    const series = chart.series[i];
+    entries.push({
+      label: series?.name || `Series ${i + 1}`,
+      color: chartSeriesColor(chart, i),
+    });
+  }
+  return entries;
+}
+
+function drawChartLegend(
+  ctx: Ctx2D,
+  entries: readonly ChartLegendEntry[],
+  rect: ChartLegendLayout,
+  fontSize: number,
+): void {
+  if (entries.length === 0 || !(rect.width > 1) || !(rect.height > 1)) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect.x, rect.y, rect.width, rect.height);
+  ctx.clip();
+  const marker = Math.max(2, fontSize * 0.75);
+  const inset = Math.max(1, fontSize * 0.2);
+  const rowHeight = fontSize * 1.65;
+  ctx.font = chartFont(fontSize);
+  if (rect.orientation === "vertical") {
+    const x = rect.x + inset;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      const centerY = rect.y + rowHeight * (i + 0.5);
+      if (centerY - rowHeight / 2 > rect.y + rect.height) break;
+      ctx.fillStyle = colorToCss(entry.color);
+      ctx.fillRect(x, centerY - marker / 2, marker, marker);
+      ctx.fillStyle = colorToCss(CHART_TEXT_COLOR);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(entry.label, x + marker + fontSize * 0.45, centerY);
+    }
+  } else {
+    const itemGap = fontSize * 1.1;
+    let x = rect.x + inset;
+    let row = 0;
+    for (const entry of entries) {
+      const itemWidth =
+        marker + fontSize * 0.4 + entry.label.length * fontSize * 0.55;
+      if (x > rect.x + inset && x + itemWidth > rect.x + rect.width) {
+        row++;
+        x = rect.x + inset;
+      }
+      const centerY = rect.y + rowHeight * (row + 0.5);
+      if (centerY - rowHeight / 2 > rect.y + rect.height) break;
+      ctx.fillStyle = colorToCss(entry.color);
+      ctx.fillRect(x, centerY - marker / 2, marker, marker);
+      ctx.fillStyle = colorToCss(CHART_TEXT_COLOR);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(entry.label, x + marker + fontSize * 0.4, centerY);
+      x += itemWidth + itemGap;
+    }
+  }
+  ctx.restore();
+}
+
+function chartAxisCategory(chart: SceneChart, index: number): string {
+  const first = chart.series[0];
+  const label = first?.categories?.[index] ?? chart.categories[index];
+  return label !== undefined ? label : String(index + 1);
+}
+
+function buildChartSeriesPlots(
+  chart: SceneChart,
+  count: number,
+): ChartSeriesPlot[] {
+  const seriesCount = chart.series.length;
+  const plots: ChartSeriesPlot[] = [];
+  for (let s = 0; s < seriesCount; s++) {
+    plots.push({
+      low: new Array<number | null>(count).fill(null),
+      high: new Array<number | null>(count).fill(null),
+    });
+  }
+  const stacked =
+    chart.grouping === "stacked" || chart.grouping === "percentStacked";
+  const percent = chart.grouping === "percentStacked";
+  if (!stacked) {
+    for (let s = 0; s < seriesCount; s++) {
+      const series = chart.series[s]!;
+      const plot = plots[s]!;
+      for (let i = 0; i < count; i++) {
+        const value = series.values[i];
+        if (typeof value === "number" && Number.isFinite(value)) {
+          plot.low[i] = 0;
+          plot.high[i] = value;
+        }
+      }
+    }
+    return plots;
+  }
+  for (let i = 0; i < count; i++) {
+    let posTotal = 0;
+    let negTotal = 0;
+    for (let s = 0; s < seriesCount; s++) {
+      const value = chart.series[s]!.values[i];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      if (value > 0) posTotal += value;
+      else if (value < 0) negTotal += Math.abs(value);
+    }
+    let posAcc = 0;
+    let negAcc = 0;
+    for (let s = 0; s < seriesCount; s++) {
+      const value = chart.series[s]!.values[i];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const plot = plots[s]!;
+      if (value >= 0) {
+        const scaled = percent
+          ? posTotal > 0
+            ? value / posTotal
+            : 0
+          : value;
+        plot.low[i] = posAcc;
+        posAcc += scaled;
+        plot.high[i] = posAcc;
+      } else {
+        const scaled = percent
+          ? negTotal > 0
+            ? value / negTotal
+            : 0
+          : value;
+        plot.low[i] = negAcc;
+        negAcc += scaled;
+        plot.high[i] = negAcc;
+      }
+    }
+  }
+  return plots;
+}
+
+function drawChartCartesian(
+  ctx: Ctx2D,
+  chart: SceneChart,
+  plot: ChartRect,
+  labelSize: number,
+): void {
+  const seriesList = chart.series;
+  const seriesCount = seriesList.length;
+  let maxLen = chart.categories.length;
+  for (const series of seriesList) {
+    if (series.values.length > maxLen) maxLen = series.values.length;
+    if (series.categories && series.categories.length > maxLen) {
+      maxLen = series.categories.length;
+    }
+  }
+  if (maxLen === 0 || seriesCount === 0) return;
+  const count = maxLen;
+  const plots = buildChartSeriesPlots(chart, count);
+
+  let dataMin = 0;
+  let dataMax = 0;
+  for (const plotData of plots) {
+    for (let i = 0; i < count; i++) {
+      const lo = plotData.low[i];
+      const hi = plotData.high[i];
+      if (typeof lo === "number" && Number.isFinite(lo)) {
+        if (lo < dataMin) dataMin = lo;
+        if (lo > dataMax) dataMax = lo;
+      }
+      if (typeof hi === "number" && Number.isFinite(hi)) {
+        if (hi < dataMin) dataMin = hi;
+        if (hi > dataMax) dataMax = hi;
+      }
+    }
+  }
+  if (chart.grouping === "percentStacked") {
+    if (dataMax < 1 && dataMin >= 0) dataMax = 1;
+    if (dataMin > -1 && dataMax <= 0) dataMin = -1;
+  }
+  const scale = computeChartScale(dataMin, dataMax);
+  const percentAxis = chart.grouping === "percentStacked";
+  const tickLabels = scale.ticks.map((tick) =>
+    percentAxis ? formatChartPercent(tick) : formatChartNumber(tick),
+  );
+  let maxTickChars = 1;
+  for (const label of tickLabels) {
+    if (label.length > maxTickChars) maxTickChars = label.length;
+  }
+  let maxCatChars = 1;
+  for (let i = 0; i < count; i++) {
+    const label = chartAxisCategory(chart, i);
+    if (label.length > maxCatChars) maxCatChars = label.length;
+  }
+
+  const horizontal = chart.type === "bar";
+  let gutterLeft: number;
+  let gutterRight = labelSize * 0.4;
+  let gutterTop = labelSize * 0.4;
+  let gutterBottom = labelSize * 1.5;
+  if (horizontal) {
+    gutterLeft = Math.min(
+      plot.width * 0.35,
+      Math.max(
+        labelSize * 1.5,
+        maxCatChars * labelSize * 0.55 + labelSize * 0.8,
+      ),
+    );
+  } else {
+    gutterLeft = Math.min(
+      plot.width * 0.3,
+      Math.max(
+        labelSize * 1.5,
+        maxTickChars * labelSize * 0.58 + labelSize * 0.9,
+      ),
+    );
+  }
+  const inner: ChartRect = {
+    x: plot.x + gutterLeft,
+    y: plot.y + gutterTop,
+    width: plot.width - gutterLeft - gutterRight,
+    height: plot.height - gutterTop - gutterBottom,
+  };
+  if (!(inner.width > 1) || !(inner.height > 1)) return;
+
+  const valueSpan = scale.max - scale.min;
+  const valueToY = (value: number): number => {
+    const t = (value - scale.min) / valueSpan;
+    return inner.y + inner.height * (1 - clamp(t, 0, 1));
+  };
+  const valueToX = (value: number): number => {
+    const t = (value - scale.min) / valueSpan;
+    return inner.x + inner.width * clamp(t, 0, 1);
+  };
+
+  // Gridlines and value axis tick labels.
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "butt";
+  ctx.font = chartFont(labelSize);
+  for (let t = 0; t < scale.ticks.length; t++) {
+    const tick = scale.ticks[t]!;
+    const label = tickLabels[t] ?? "";
+    ctx.strokeStyle = colorToCss(CHART_GRID_COLOR);
+    ctx.beginPath();
+    if (horizontal) {
+      const x = valueToX(tick);
+      ctx.moveTo(x, inner.y);
+      ctx.lineTo(x, inner.y + inner.height);
+      ctx.stroke();
+      ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(label, x, inner.y + inner.height + labelSize * 0.35);
+    } else {
+      const y = valueToY(tick);
+      ctx.moveTo(inner.x, y);
+      ctx.lineTo(inner.x + inner.width, y);
+      ctx.stroke();
+      ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, inner.x - labelSize * 0.4, y);
+    }
+  }
+  // Axis baselines.
+  ctx.strokeStyle = colorToCss(CHART_AXIS_COLOR);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (horizontal) {
+    const x0 = valueToX(0);
+    ctx.moveTo(x0, inner.y);
+    ctx.lineTo(x0, inner.y + inner.height);
+    ctx.moveTo(inner.x, inner.y + inner.height);
+    ctx.lineTo(inner.x + inner.width, inner.y + inner.height);
+  } else {
+    const y0 = valueToY(0);
+    ctx.moveTo(inner.x, y0);
+    ctx.lineTo(inner.x + inner.width, y0);
+    ctx.moveTo(inner.x, inner.y);
+    ctx.lineTo(inner.x, inner.y + inner.height);
+  }
+  ctx.stroke();
+
+  // Category labels.
+  ctx.font = chartFont(labelSize);
+  ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+  if (horizontal) {
+    const band = inner.height / count;
+    const step = band > 0 ? Math.max(1, Math.ceil((labelSize * 1.15) / band)) : 1;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < count; i += step) {
+      const label = chartAxisCategory(chart, i);
+      if (label === "") continue;
+      const y = inner.y + band * (i + 0.5);
+      ctx.fillText(label, inner.x - labelSize * 0.4, y);
+    }
+  } else {
+    const band = inner.width / count;
+    const estWidth = maxCatChars * labelSize * 0.55 + labelSize * 0.5;
+    const maxLabels = Math.max(
+      1,
+      Math.floor(inner.width / Math.max(estWidth, 1)),
+    );
+    const step = Math.max(1, Math.ceil(count / maxLabels));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let i = 0; i < count; i += step) {
+      const label = chartAxisCategory(chart, i);
+      if (label === "") continue;
+      const x = inner.x + band * (i + 0.5);
+      ctx.fillText(label, x, inner.y + inner.height + labelSize * 0.35);
+    }
+  }
+
+  const showValueLabels =
+    chart.dataLabels?.showValue === true && labelSize >= 4;
+
+  if (chart.type === "bar" || chart.type === "column") {
+    const stackedBars =
+      chart.grouping === "stacked" || chart.grouping === "percentStacked";
+    if (chart.type === "bar") {
+      const band = inner.height / count;
+      for (let i = 0; i < count; i++) {
+        const groupStart = inner.y + band * i;
+        if (stackedBars) {
+          const barHeight = Math.max(1, band * 0.66);
+          const y = groupStart + (band - barHeight) / 2;
+          for (let s = 0; s < seriesCount; s++) {
+            const plotData = plots[s]!;
+            const lo = plotData.low[i];
+            const hi = plotData.high[i];
+            if (typeof lo !== "number" || typeof hi !== "number") continue;
+            const x0 = valueToX(lo);
+            const x1 = valueToX(hi);
+            const leftX = Math.min(x0, x1);
+            const width = Math.abs(x1 - x0);
+            if (width > 0) {
+              ctx.fillStyle = colorToCss(chartSeriesColor(chart, s));
+              ctx.fillRect(leftX, y, width, barHeight);
+            }
+            if (showValueLabels) {
+              const raw = chart.series[s]!.values[i];
+              if (typeof raw === "number" && Number.isFinite(raw)) {
+                const text = percentAxis
+                  ? formatChartPercent(Math.abs(hi - lo))
+                  : formatChartNumber(raw);
+                ctx.font = chartFont(Math.max(3, labelSize * 0.9));
+                ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+                ctx.textAlign = raw >= 0 ? "left" : "right";
+                ctx.textBaseline = "middle";
+                ctx.fillText(
+                  text,
+                  raw >= 0 ? Math.max(x0, x1) + labelSize * 0.25 : leftX - labelSize * 0.25,
+                  y + barHeight / 2,
+                );
+              }
+            }
+          }
+        } else {
+          const groupHeight = band * 0.74;
+          const slot = groupHeight / seriesCount;
+          const barHeight = Math.max(1, slot * 0.86);
+          const groupTop = groupStart + (band - groupHeight) / 2;
+          for (let s = 0; s < seriesCount; s++) {
+            const plotData = plots[s]!;
+            const lo = plotData.low[i];
+            const hi = plotData.high[i];
+            if (typeof lo !== "number" || typeof hi !== "number") continue;
+            const y = groupTop + slot * s + (slot - barHeight) / 2;
+            const x0 = valueToX(lo);
+            const x1 = valueToX(hi);
+            const leftX = Math.min(x0, x1);
+            const width = Math.abs(x1 - x0);
+            if (width > 0) {
+              ctx.fillStyle = colorToCss(chartSeriesColor(chart, s));
+              ctx.fillRect(leftX, y, width, barHeight);
+            }
+            if (showValueLabels) {
+              const raw = chart.series[s]!.values[i];
+              if (typeof raw === "number" && Number.isFinite(raw)) {
+                ctx.font = chartFont(Math.max(3, labelSize * 0.9));
+                ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+                ctx.textAlign = raw >= 0 ? "left" : "right";
+                ctx.textBaseline = "middle";
+                ctx.fillText(
+                  formatChartNumber(raw),
+                  raw >= 0 ? Math.max(x0, x1) + labelSize * 0.25 : leftX - labelSize * 0.25,
+                  y + barHeight / 2,
+                );
+              }
+            }
+          }
+        }
+      }
+    } else {
+      const band = inner.width / count;
+      for (let i = 0; i < count; i++) {
+        const groupStart = inner.x + band * i;
+        if (stackedBars) {
+          const barWidth = Math.max(1, band * 0.66);
+          const x = groupStart + (band - barWidth) / 2;
+          for (let s = 0; s < seriesCount; s++) {
+            const plotData = plots[s]!;
+            const lo = plotData.low[i];
+            const hi = plotData.high[i];
+            if (typeof lo !== "number" || typeof hi !== "number") continue;
+            const y0 = valueToY(lo);
+            const y1 = valueToY(hi);
+            const topY = Math.min(y0, y1);
+            const height = Math.abs(y1 - y0);
+            if (height > 0) {
+              ctx.fillStyle = colorToCss(chartSeriesColor(chart, s));
+              ctx.fillRect(x, topY, barWidth, height);
+            }
+            if (showValueLabels) {
+              const raw = chart.series[s]!.values[i];
+              if (typeof raw === "number" && Number.isFinite(raw)) {
+                const text = percentAxis
+                  ? formatChartPercent(Math.abs(hi - lo))
+                  : formatChartNumber(raw);
+                ctx.font = chartFont(Math.max(3, labelSize * 0.9));
+                ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+                ctx.textAlign = "center";
+                ctx.textBaseline = raw >= 0 ? "bottom" : "top";
+                ctx.fillText(
+                  text,
+                  x + barWidth / 2,
+                  raw >= 0 ? topY - labelSize * 0.25 : topY + height + labelSize * 0.25,
+                );
+              }
+            }
+          }
+        } else {
+          const groupWidth = band * 0.74;
+          const slot = groupWidth / seriesCount;
+          const barWidth = Math.max(1, slot * 0.86);
+          const groupLeft = groupStart + (band - groupWidth) / 2;
+          for (let s = 0; s < seriesCount; s++) {
+            const plotData = plots[s]!;
+            const lo = plotData.low[i];
+            const hi = plotData.high[i];
+            if (typeof lo !== "number" || typeof hi !== "number") continue;
+            const x = groupLeft + slot * s + (slot - barWidth) / 2;
+            const y0 = valueToY(lo);
+            const y1 = valueToY(hi);
+            const topY = Math.min(y0, y1);
+            const height = Math.abs(y1 - y0);
+            if (height > 0) {
+              ctx.fillStyle = colorToCss(chartSeriesColor(chart, s));
+              ctx.fillRect(x, topY, barWidth, height);
+            }
+            if (showValueLabels) {
+              const raw = chart.series[s]!.values[i];
+              if (typeof raw === "number" && Number.isFinite(raw)) {
+                ctx.font = chartFont(Math.max(3, labelSize * 0.9));
+                ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+                ctx.textAlign = "center";
+                ctx.textBaseline = raw >= 0 ? "bottom" : "top";
+                ctx.fillText(
+                  formatChartNumber(raw),
+                  x + barWidth / 2,
+                  raw >= 0 ? topY - labelSize * 0.25 : topY + height + labelSize * 0.25,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  if (
+    chart.type === "line" ||
+    chart.type === "area" ||
+    chart.type === "scatter"
+  ) {
+    const band = inner.width / count;
+    const xAt = (index: number): number => inner.x + band * (index + 0.5);
+    const lineWidth = clamp(
+      Math.min(inner.width, inner.height) * 0.015,
+      1,
+      3,
+    );
+    const markerRadius = clamp(
+      Math.min(inner.width, inner.height) * 0.012,
+      1.5,
+      4,
+    );
+    interface ChartPoint {
+      x: number;
+      y: number;
+      index: number;
+    }
+    for (let s = 0; s < seriesCount; s++) {
+      const plotData = plots[s]!;
+      const color = chartSeriesColor(chart, s);
+      const segments: ChartPoint[][] = [];
+      let current: ChartPoint[] = [];
+      for (let i = 0; i < count; i++) {
+        const hi = plotData.high[i];
+        if (typeof hi !== "number") {
+          if (current.length > 0) {
+            segments.push(current);
+            current = [];
+          }
+          continue;
+        }
+        current.push({ x: xAt(i), y: valueToY(hi), index: i });
+      }
+      if (current.length > 0) segments.push(current);
+
+      if (chart.type === "area") {
+        for (const segment of segments) {
+          if (segment.length < 2) continue;
+          ctx.beginPath();
+          const first = segment[0]!;
+          ctx.moveTo(first.x, valueToY(plotData.low[first.index] ?? 0));
+          for (const point of segment) ctx.lineTo(point.x, point.y);
+          for (let k = segment.length - 1; k >= 0; k--) {
+            const point = segment[k]!;
+            ctx.lineTo(
+              point.x,
+              valueToY(plotData.low[point.index] ?? 0),
+            );
+          }
+          ctx.closePath();
+          ctx.fillStyle = colorToCss({
+            ...color,
+            a: color.a * 0.72,
+          });
+          ctx.fill();
+        }
+      }
+
+      if (chart.type === "line" || chart.type === "area") {
+        ctx.strokeStyle = colorToCss(color);
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.setLineDash([]);
+        for (const segment of segments) {
+          if (segment.length < 2) continue;
+          ctx.beginPath();
+          for (let k = 0; k < segment.length; k++) {
+            const point = segment[k]!;
+            if (k === 0) ctx.moveTo(point.x, point.y);
+            else ctx.lineTo(point.x, point.y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      if (chart.type === "scatter") {
+        ctx.fillStyle = colorToCss(color);
+        for (const segment of segments) {
+          for (const point of segment) {
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, markerRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (chart.type === "line") {
+        ctx.fillStyle = colorToCss(color);
+        for (const segment of segments) {
+          if (segment.length !== 1) continue;
+          const point = segment[0]!;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, markerRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (showValueLabels) {
+        ctx.font = chartFont(Math.max(3, labelSize * 0.9));
+        ctx.fillStyle = colorToCss(CHART_MUTED_COLOR);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        for (const segment of segments) {
+          for (const point of segment) {
+            const raw = chart.series[s]!.values[point.index];
+            if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+            const text = percentAxis
+              ? formatChartPercent(
+                  Math.abs(
+                    (plotData.high[point.index] ?? 0) -
+                      (plotData.low[point.index] ?? 0),
+                  ),
+                )
+              : formatChartNumber(raw);
+            ctx.fillText(text, point.x, point.y - markerRadius - 1);
+          }
+        }
+      }
+    }
+  }
+}
+
+function drawChartPie(
+  ctx: Ctx2D,
+  chart: SceneChart,
+  plot: ChartRect,
+  labelSize: number,
+): void {
+  const series = chart.series[0];
+  if (!series) return;
+  interface ChartSlice {
+    value: number;
+    color: RGBA;
+  }
+  const slices: ChartSlice[] = [];
+  let total = 0;
+  for (let i = 0; i < series.values.length; i++) {
+    const value = series.values[i];
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      continue;
+    }
+    total += value;
+    slices.push({ value, color: chartPaletteColor(chart, i) });
+  }
+  if (!(total > 0) || slices.length === 0) return;
+  const cx = plot.x + plot.width / 2;
+  const cy = plot.y + plot.height / 2;
+  const radius = Math.min(plot.width, plot.height) * 0.45;
+  if (!(radius > 1)) return;
+  const isDoughnut = chart.type === "doughnut";
+  const hole = isDoughnut ? clamp(chart.holeSize ?? 0.5, 0.05, 0.9) : 0;
+  const innerRadius = radius * hole;
+  const startOffset =
+    -Math.PI / 2 + ((chart.firstSliceAngle ?? 0) * Math.PI) / 180;
+  let angle = startOffset;
+  const labels = chart.dataLabels;
+  const showLabels =
+    (labels?.showValue === true || labels?.showPercent === true) &&
+    labelSize >= 4;
+  for (let s = 0; s < slices.length; s++) {
+    const slice = slices[s]!;
+    const fraction = slice.value / total;
+    const sweep = fraction * Math.PI * 2;
+    const endAngle = angle + sweep;
+    const full = sweep >= Math.PI * 2 - 1e-6;
+    ctx.fillStyle = colorToCss(slice.color);
+    ctx.beginPath();
+    if (isDoughnut) {
+      if (full) {
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.arc(cx, cy, innerRadius, Math.PI * 2, 0, true);
+      } else {
+        ctx.arc(cx, cy, radius, angle, endAngle);
+        ctx.arc(cx, cy, innerRadius, endAngle, angle, true);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (full) {
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, angle, endAngle);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (showLabels && sweep >= 0.08) {
+      const mid = angle + sweep / 2;
+      const labelRadius =
+        innerRadius > 0 ? (innerRadius + radius) / 2 : radius * 0.65;
+      const x = cx + Math.cos(mid) * labelRadius;
+      const y = cy + Math.sin(mid) * labelRadius;
+      const text =
+        labels?.showPercent === true
+          ? formatChartPercent(fraction)
+          : formatChartNumber(slice.value);
+      const luminance =
+        0.299 * slice.color.r + 0.587 * slice.color.g + 0.114 * slice.color.b;
+      ctx.font = chartFont(Math.max(3, labelSize * 0.95));
+      ctx.fillStyle = colorToCss(
+        luminance > 150 ? CHART_TEXT_COLOR : CHART_LIGHT_TEXT,
+      );
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x, y);
+    }
+    angle = endAngle;
+  }
+}
+
+function drawChart(ctx: Ctx2D, node: SceneChartNode): void {
+  const chart = node.chart;
+  const width = finiteOr(node.transform.width, 0);
+  const height = finiteOr(node.transform.height, 0);
+  if (!(width > 2) || !(height > 2)) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, height);
+  ctx.clip();
+  const pad = clamp(Math.min(width, height) * 0.04, 2, 12);
+  const titleSize = clamp(Math.min(height * 0.08, width * 0.045), 4, 18);
+  const labelSize = clamp(Math.min(height * 0.05, width * 0.03), 3, 12);
+  let left = pad;
+  let top = pad;
+  let right = width - pad;
+  let bottom = height - pad;
+
+  const title = chart.title?.trim() ?? "";
+  if (title !== "") {
+    const titleBand = titleSize * 1.7;
+    if (bottom - top > titleBand) {
+      ctx.font = chartFont(titleSize, true);
+      ctx.fillStyle = colorToCss(CHART_TEXT_COLOR);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, (left + right) / 2, top + titleBand / 2);
+      top += titleBand;
+    }
+  }
+  if (!(right - left > 4) || !(bottom - top > 4)) {
+    ctx.restore();
+    return;
+  }
+
+  const entries = chart.legend ? chartLegendEntries(chart) : [];
+  let legendLayout: ChartLegendLayout | undefined;
+  if (chart.legend && entries.length > 0) {
+    const position = chart.legend.position;
+    if (position === "left" || position === "right") {
+      let maxLabel = 1;
+      for (const entry of entries) {
+        if (entry.label.length > maxLabel) maxLabel = entry.label.length;
+      }
+      const ideal = Math.min(
+        width * 0.35,
+        maxLabel * labelSize * 0.55 + labelSize * 2.4 + 4,
+      );
+      const legendWidth = Math.min(ideal, (right - left) * 0.45);
+      if (legendWidth > labelSize * 1.4) {
+        if (position === "right") {
+          legendLayout = {
+            x: right - legendWidth,
+            y: top,
+            width: legendWidth,
+            height: bottom - top,
+            orientation: "vertical",
+          };
+          right -= legendWidth;
+        } else {
+          legendLayout = {
+            x: left,
+            y: top,
+            width: legendWidth,
+            height: bottom - top,
+            orientation: "vertical",
+          };
+          left += legendWidth;
+        }
+      }
+    } else {
+      const available = Math.max(0, right - left);
+      const marker = Math.max(2, labelSize * 0.75);
+      const rowHeight = labelSize * 1.65;
+      let rows = 1;
+      let xCursor = 0;
+      for (const entry of entries) {
+        const itemWidth =
+          marker + labelSize * 0.4 + entry.label.length * labelSize * 0.55;
+        if (xCursor > 0 && xCursor + itemWidth > available) {
+          rows++;
+          xCursor = 0;
+        }
+        xCursor += itemWidth + labelSize * 1.1;
+      }
+      const maxAllowed = Math.max(rowHeight, (bottom - top) * 0.3);
+      let legendHeight = Math.min(rows * rowHeight, maxAllowed);
+      if (rows * rowHeight > legendHeight) {
+        rows = Math.max(1, Math.floor(legendHeight / rowHeight));
+        legendHeight = rows * rowHeight;
+      }
+      if (position === "bottom") {
+        legendLayout = {
+          x: left,
+          y: bottom - legendHeight,
+          width: available,
+          height: legendHeight,
+          orientation: "horizontal",
+        };
+        bottom -= legendHeight;
+      } else {
+        legendLayout = {
+          x: left,
+          y: top,
+          width: available,
+          height: legendHeight,
+          orientation: "horizontal",
+        };
+        top += legendHeight;
+      }
+    }
+  }
+
+  const plot: ChartRect = {
+    x: left,
+    y: top,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  };
+  if (plot.width > 2 && plot.height > 2) {
+    if (chart.type === "pie" || chart.type === "doughnut") {
+      drawChartPie(ctx, chart, plot, labelSize);
+    } else {
+      drawChartCartesian(ctx, chart, plot, labelSize);
+    }
+  }
+  if (legendLayout) {
+    drawChartLegend(ctx, entries, legendLayout, labelSize);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
 // Node rendering
 // ---------------------------------------------------------------------------
 
@@ -1059,6 +2030,9 @@ function renderNode(
         ctx.clip();
       }
       drawTable(ctx, node, stats);
+      break;
+    case "chart":
+      drawChart(ctx, node);
       break;
     case "group":
       if (node.clipToBox) {

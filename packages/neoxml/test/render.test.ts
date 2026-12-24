@@ -10,6 +10,7 @@ import type {
   Paint,
   RGBA,
   SceneConnectorNode,
+  SceneChartNode,
   SceneGroupNode,
   SceneNode,
   ScenePictureNode,
@@ -1732,6 +1733,286 @@ describe("tables", () => {
     expect(stroke?.strokeStyle).toBe(gradCall?.gradient);
     expect(callsOf(ctx, "moveTo")[0]?.args).toEqual([10, 50]);
     expect(callsOf(ctx, "lineTo")[0]?.args).toEqual([90, 50]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Charts
+// ---------------------------------------------------------------------------
+
+describe("charts", () => {
+  function chartNode(overrides: Partial<SceneChartNode> = {}): SceneChartNode {
+    const { chart, ...rest } = overrides;
+    const baseChart: SceneChartNode["chart"] = {
+      part: "ppt/charts/chart1.xml",
+      type: "column",
+      grouping: "clustered",
+      title: "Sales",
+      categories: ["Q1", "Q2"],
+      series: [
+        { name: "A", values: [10, 20], color: RED },
+        { name: "B", values: [5, 15], color: GREEN },
+      ],
+      palette: [RED, GREEN, BLUE],
+      legend: { position: "bottom" },
+    };
+    return {
+      id: "ch1",
+      name: "Chart 1",
+      kind: "chart",
+      transform: tx({ x: 10, y: 20, width: 240, height: 140 }),
+      opacity: 1,
+      ...rest,
+      chart: { ...baseChart, ...(chart ?? {}) },
+    };
+  }
+
+  test("column chart clips to frame and draws title, axes, bars and legend", () => {
+    const node = chartNode();
+    const { ctx, stats } = render(
+      scene({ background: { fill: NONE }, nodes: [node] }),
+    );
+    expect(stats.nodes).toBe(1);
+    expectBalanced(ctx);
+
+    const clipIndex = ctx.calls.findIndex((call) => call.op === "clip");
+    expect(clipIndex).toBeGreaterThan(-1);
+    expect(ctx.calls[clipIndex - 1]?.op).toBe("rect");
+    expect(ctx.calls[clipIndex - 1]?.args).toEqual([0, 0, 240, 140]);
+
+    const texts = callsOf(ctx, "fillText");
+    const labels = texts.map((call) => String(call.args[0]));
+    expect(labels).toContain("Sales");
+    expect(labels).toContain("Q1");
+    expect(labels).toContain("Q2");
+    expect(labels).toContain("A");
+    expect(labels).toContain("B");
+    const title = texts.find((call) => call.args[0] === "Sales");
+    expect(title?.font).toContain("bold");
+    expect(title?.textAlign).toBe("center");
+
+    const rects = callsOf(ctx, "fillRect");
+    const redRects = rects.filter(
+      (call) => call.fillStyle === "rgba(255, 0, 0, 1)",
+    );
+    const greenRects = rects.filter(
+      (call) => call.fillStyle === "rgba(0, 128, 0, 1)",
+    );
+    // Two bars per series plus one legend marker each.
+    expect(redRects.length).toBe(3);
+    expect(greenRects.length).toBe(3);
+    expect(callsOf(ctx, "stroke").length).toBeGreaterThan(0);
+    for (const call of texts) {
+      expect(Number.isFinite(call.args[1] as number)).toBe(true);
+      expect(Number.isFinite(call.args[2] as number)).toBe(true);
+    }
+    expect(ctx.globalAlpha).toBe(1);
+  });
+
+  test("percent-stacked charts normalize values and draw percent labels", () => {
+    const node = chartNode({
+      chart: {
+        part: "ppt/charts/chart2.xml",
+        type: "column",
+        grouping: "percentStacked",
+        categories: ["Q1", "Q2"],
+        series: [
+          { name: "A", values: [1, 3], color: RED },
+          { name: "B", values: [3, 1], color: GREEN },
+        ],
+        dataLabels: {
+          showValue: true,
+          showCategoryName: false,
+          showSeriesName: false,
+          showPercent: false,
+        },
+        legend: undefined,
+      },
+    });
+    const { ctx, stats } = render(
+      scene({ background: { fill: NONE }, nodes: [node] }),
+    );
+    const labels = callsOf(ctx, "fillText").map((call) =>
+      String(call.args[0]),
+    );
+    expect(labels).toContain("0%");
+    expect(labels).toContain("50%");
+    expect(labels).toContain("100%");
+    expect(labels).toContain("25%");
+    expect(labels).toContain("75%");
+    expect(callsOf(ctx, "fillRect").length).toBe(4);
+    expect(stats.nodes).toBe(1);
+    expectBalanced(ctx);
+  });
+
+  test("horizontal bars, line gaps, area, scatter and doughnut render cleanly", () => {
+    const bar = chartNode({
+      chart: {
+        part: "ppt/charts/bar.xml",
+        type: "bar",
+        grouping: "clustered",
+        categories: ["A", "B"],
+        series: [{ name: "S", values: [10, -5], color: RED }],
+        legend: undefined,
+      },
+    });
+    let res = render(scene({ background: { fill: NONE }, nodes: [bar] }));
+    expect(
+      res.ctx.calls.filter(
+        (call) => call.op === "fillRect" &&
+          call.fillStyle === "rgba(255, 0, 0, 1)",
+      ).length,
+    ).toBe(2);
+    expect(
+      res.ctx.calls
+        .filter((call) => call.op === "fillText")
+        .map((call) => String(call.args[0])),
+    ).toContain("B");
+    expectBalanced(res.ctx);
+
+    const line = chartNode({
+      chart: {
+        part: "ppt/charts/line.xml",
+        type: "line",
+        grouping: "standard",
+        categories: ["A", "B", "C", "D", "E"],
+        series: [{ name: "S", values: [1, 2, null, 3, 4], color: BLUE }],
+      },
+    });
+    res = render(scene({ background: { fill: NONE }, nodes: [line] }));
+    const lineStrokes = res.ctx.calls.filter(
+      (call) =>
+        call.op === "stroke" &&
+        call.strokeStyle === "rgba(0, 0, 255, 0.5)",
+    );
+    // Null value splits the series into two line segments.
+    expect(lineStrokes.length).toBeGreaterThanOrEqual(2);
+    expect(lineStrokes.every((call) => call.lineWidth >= 1)).toBe(true);
+    expectBalanced(res.ctx);
+
+    const area = chartNode({
+      chart: {
+        part: "ppt/charts/area.xml",
+        type: "area",
+        grouping: "stacked",
+        categories: ["A", "B"],
+        series: [
+          { name: "S1", values: [2, 3], color: RED },
+          { name: "S2", values: [1, 2], color: GREEN },
+        ],
+      },
+    });
+    res = render(scene({ background: { fill: NONE }, nodes: [area] }));
+    const areaFills = res.ctx.calls.filter(
+      (call) =>
+        call.op === "fill" &&
+        typeof call.fillStyle === "string" &&
+        call.fillStyle.startsWith("rgba(255, 0, 0"),
+    );
+    expect(areaFills.length).toBeGreaterThanOrEqual(1);
+    expectBalanced(res.ctx);
+
+    const scatter = chartNode({
+      chart: {
+        part: "ppt/charts/scatter.xml",
+        type: "scatter",
+        grouping: "standard",
+        categories: ["1", "2", "3"],
+        series: [{ name: "Points", values: [5, 7, 6], color: GREEN }],
+      },
+    });
+    res = render(scene({ background: { fill: NONE }, nodes: [scatter] }));
+    expect(callsOf(res.ctx, "arc").length).toBeGreaterThanOrEqual(3);
+    expect(
+      res.ctx.calls.some(
+        (call) =>
+          call.op === "fill" && call.fillStyle === "rgba(0, 128, 0, 1)",
+      ),
+    ).toBe(true);
+    expectBalanced(res.ctx);
+
+    const doughnut = chartNode({
+      chart: {
+        part: "ppt/charts/doughnut.xml",
+        type: "doughnut",
+        grouping: "standard",
+        categories: ["Alpha", "Beta", "Gamma"],
+        series: [{ name: "Share", values: [1, 2, 3] }],
+        palette: [RED, GREEN, BLUE],
+        holeSize: 0.6,
+        dataLabels: {
+          showValue: false,
+          showCategoryName: false,
+          showSeriesName: false,
+          showPercent: true,
+        },
+        legend: { position: "right" },
+      },
+    });
+    res = render(scene({ background: { fill: NONE }, nodes: [doughnut] }));
+    // Doughnut slices use two arcs (outer + inner) each.
+    expect(callsOf(res.ctx, "arc").length).toBeGreaterThanOrEqual(6);
+    const donutLabels = callsOf(res.ctx, "fillText").map((call) =>
+      String(call.args[0]),
+    );
+    expect(donutLabels).toContain("Alpha");
+    expect(donutLabels).toContain("Gamma");
+    expect(donutLabels.some((text) => text.endsWith("%"))).toBe(true);
+    expectBalanced(res.ctx);
+  });
+
+  test("pie without a palette uses the default palette; tiny frames are no-ops", () => {
+    const pie = chartNode({
+      chart: {
+        part: "ppt/charts/pie.xml",
+        type: "pie",
+        grouping: "standard",
+        categories: ["A", "B"],
+        series: [{ name: "Share", values: [1, 1] }],
+        palette: undefined,
+        legend: undefined,
+      },
+    });
+    let res = render(scene({ background: { fill: NONE }, nodes: [pie] }));
+    const fills = res.ctx.calls.filter((call) => call.op === "fill");
+    expect(fills.some((call) => call.fillStyle === "rgba(68, 114, 196, 1)"))
+      .toBe(true);
+    expect(fills.some((call) => call.fillStyle === "rgba(237, 125, 49, 1)"))
+      .toBe(true);
+    expectBalanced(res.ctx);
+
+    const tiny = chartNode({
+      transform: tx({ width: 1, height: 1 }),
+    });
+    res = render(scene({ background: { fill: NONE }, nodes: [tiny] }));
+    expect(callsOf(res.ctx, "fillText").length).toBe(0);
+    expect(callsOf(res.ctx, "fillRect").length).toBe(0);
+    expect(res.stats.nodes).toBe(1);
+    expectBalanced(res.ctx);
+  });
+
+  test("chart node honors rotation/flip transform and opacity", () => {
+    const node = chartNode({
+      opacity: 0.5,
+      transform: tx({
+        x: 10,
+        y: 20,
+        width: 240,
+        height: 140,
+        rotation: 45,
+        flipH: true,
+      }),
+    });
+    const { ctx } = render(
+      scene({ background: { fill: NONE }, nodes: [node] }),
+    );
+    expect(callsOf(ctx, "rotate").length).toBe(1);
+    expect(callsOf(ctx, "scale")[0]?.args).toEqual([-1, 1]);
+    const title = callsOf(ctx, "fillText").find(
+      (call) => call.args[0] === "Sales",
+    );
+    expectClose(title?.globalAlpha as number, 0.5);
+    expectBalanced(ctx);
   });
 });
 

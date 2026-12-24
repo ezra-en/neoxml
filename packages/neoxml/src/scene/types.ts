@@ -213,7 +213,13 @@ export interface SceneTransform {
   flipV: boolean;
 }
 
-export type SceneNodeKind = "shape" | "connector" | "picture" | "table" | "group";
+export type SceneNodeKind =
+  | "shape"
+  | "connector"
+  | "picture"
+  | "table"
+  | "chart"
+  | "group";
 
 export interface SceneNodeBase {
   id: string;
@@ -285,6 +291,76 @@ export interface SceneTableNode extends SceneNodeBase {
   table: SceneTable;
 }
 
+export type SceneChartType =
+  | "bar"
+  | "column"
+  | "line"
+  | "area"
+  | "pie"
+  | "doughnut"
+  | "scatter";
+
+export type SceneChartGrouping =
+  | "clustered"
+  | "stacked"
+  | "percentStacked"
+  | "standard";
+
+export type SceneChartLegendPosition =
+  | "top"
+  | "right"
+  | "bottom"
+  | "left"
+  | "topRight";
+
+export interface SceneChartLegend {
+  position: SceneChartLegendPosition;
+}
+
+export interface SceneChartDataLabels {
+  showValue: boolean;
+  showCategoryName: boolean;
+  showSeriesName: boolean;
+  showPercent: boolean;
+}
+
+export interface SceneChartSeries {
+  name: string;
+  /** Cached numeric values aligned with the categories; null for missing cells. */
+  values: Array<number | null>;
+  /** Per-series category labels when present (flattened for multi-level). */
+  categories?: string[];
+  /** Explicit series color when the chart specifies one; else palette order. */
+  color?: RGBA;
+}
+
+export interface SceneChart {
+  /** Chart part name, e.g. "ppt/charts/chart1.xml". */
+  part: string;
+  type: SceneChartType;
+  grouping: SceneChartGrouping;
+  title?: string;
+  /** Shared category labels; padded to the longest series/category count. */
+  categories: string[];
+  /** Multi-level category labels (one array per level) when present. */
+  categoryLevels?: string[][];
+  series: SceneChartSeries[];
+  /** Resolved chart color palette (theme accents), used in series order. */
+  palette?: RGBA[];
+  /** Present only when the chart has a visible legend. */
+  legend?: SceneChartLegend;
+  dataLabels?: SceneChartDataLabels;
+  /** Pie/doughnut start angle in degrees (c:firstSliceAng). */
+  firstSliceAngle?: number;
+  /** Doughnut hole size as a fraction of the radius (0..1). */
+  holeSize?: number;
+}
+
+export interface SceneChartNode extends SceneNodeBase {
+  kind: "chart";
+  chart: SceneChart;
+}
+
 export interface SceneGroupNode extends SceneNodeBase {
   kind: "group";
   children: SceneNode[];
@@ -295,6 +371,7 @@ export type SceneNode =
   | SceneConnectorNode
   | ScenePictureNode
   | SceneTableNode
+  | SceneChartNode
   | SceneGroupNode;
 
 export interface SceneBackground {

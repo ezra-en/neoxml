@@ -20,6 +20,7 @@ import {
   textContent,
 } from "../xml/parse.ts";
 import { layoutText } from "../layout/text.ts";
+import { parseChartXml } from "./chart.ts";
 import type {
   GradientStop,
   ImageCrop,
@@ -27,6 +28,7 @@ import type {
   Paint,
   RGBA,
   SceneBackground,
+  SceneChartNode,
   SceneConnectorNode,
   SceneGroupNode,
   SceneImage,
@@ -63,6 +65,8 @@ const EMU_PER_PX = 9525;
 const PT_TO_PX = 96 / 72;
 const DEFAULT_INSET_X = 91440;
 const DEFAULT_INSET_Y = 45720;
+const CHART_GRAPHIC_URI =
+  "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
 export interface SceneBuildOptions {
   /** 1 = 96 dpi (1 px = 9525 EMU). All px values multiply by scale. Default 1. */
@@ -237,6 +241,7 @@ interface SlideCtx {
   scale: number;
   ppemu: number;
   pkg: OpcPackage;
+  loadXml: (part: string) => Promise<XmlElement>;
   warnings: string[];
   warningSet: Set<string>;
 }
@@ -1833,17 +1838,116 @@ function isTrueAttr(value: string | undefined): boolean {
   return value === "1" || value === "true";
 }
 
-function buildGraphicFrame(
+const CHART_PALETTE_KEYS = [
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "dk2",
+  "lt2",
+] as const;
+
+function chartPalette(colors: Record<string, RGBA>): RGBA[] {
+  const out: RGBA[] = [];
+  for (const key of CHART_PALETTE_KEYS) {
+    const color = colors[key];
+    if (color) out.push({ ...color });
+  }
+  return out;
+}
+
+async function buildChartFrame(
+  el: XmlElement,
+  nv: NonVisual,
+  chartRef: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+): Promise<SceneChartNode | undefined> {
+  const raw = completeXfrm(parseXfrm(childNamed(el, "xfrm")));
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+  const label = nv.name || nv.id || "chart";
+
+  const relId = attrNS(chartRef, "id");
+  if (!relId) {
+    warn(ctx, `chart "${label}" has no relationship id (skipped)`);
+    return undefined;
+  }
+  const rel = ctx.relsById.get(relId);
+  if (!rel) {
+    warn(
+      ctx,
+      `chart "${label}" references missing relationship ${relId} (skipped)`,
+    );
+    return undefined;
+  }
+  const part = ctx.pkg.resolveTarget(
+    ctx.slidePart,
+    rel.target,
+    rel.targetMode,
+  );
+  if (!part) {
+    warn(
+      ctx,
+      `chart "${label}" has unresolved target ${rel.target} (skipped)`,
+    );
+    return undefined;
+  }
+  if (!ctx.pkg.hasPart(part)) {
+    warn(ctx, `chart "${label}" part not found (${part}) (skipped)`);
+    return undefined;
+  }
+
+  let root: XmlElement;
+  try {
+    root = await ctx.loadXml(part);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    warn(ctx, `chart "${label}" could not be parsed (${part}): ${detail}`);
+    return undefined;
+  }
+
+  const chart = parseChartXml(
+    root,
+    {
+      colorCtx: ctx.colorCtx,
+      palette: chartPalette(ctx.theme.colors),
+      warn: (message) => warn(ctx, `chart "${label}": ${message}`),
+    },
+    part,
+  );
+  if (!chart) return undefined;
+
+  return {
+    id: nv.id,
+    name: nv.name,
+    kind: "chart",
+    transform,
+    opacity: 1,
+    chart,
+  };
+}
+
+async function buildGraphicFrame(
   el: XmlElement,
   ctx: SlideCtx,
   coord: CoordCtx,
-): SceneTableNode | undefined {
+): Promise<SceneNode | undefined> {
   const nv = readNonVisual(el, "nvGraphicFramePr");
   const graphic = childNamed(el, "graphic");
   const graphicData = childNamed(graphic, "graphicData");
   const uri = attr(graphicData, "uri");
   const tbl = childNamed(graphicData, "tbl");
   if (!tbl) {
+    const chartRef = childNamed(graphicData, "chart");
+    const isChartUri =
+      uri === undefined ||
+      uri === CHART_GRAPHIC_URI ||
+      uri.endsWith("/chart");
+    if (chartRef && isChartUri) {
+      return await buildChartFrame(el, nv, chartRef, ctx, coord);
+    }
     warn(ctx, `unsupported graphicFrame ${uri ?? "unknown"}`);
     return undefined;
   }
@@ -2074,11 +2178,11 @@ function buildGraphicFrame(
   };
 }
 
-function buildGroup(
+async function buildGroup(
   el: XmlElement,
   ctx: SlideCtx,
   coord: CoordCtx,
-): SceneGroupNode {
+): Promise<SceneGroupNode> {
   const nv = readNonVisual(el, "nvGrpSpPr");
   const grpSpPr = childNamed(el, "grpSpPr");
   const raw = completeXfrm(parseXfrm(childNamed(grpSpPr, "xfrm")));
@@ -2104,7 +2208,7 @@ function buildGroup(
   for (const child of el.children) {
     if (child.kind !== "element") continue;
     if (child.local === "nvGrpSpPr" || child.local === "grpSpPr") continue;
-    const node = buildChild(child, ctx, childCoord);
+    const node = await buildChild(child, ctx, childCoord);
     if (node) children.push(node);
   }
 
@@ -2118,11 +2222,11 @@ function buildGroup(
   };
 }
 
-function buildChild(
+async function buildChild(
   el: XmlElement,
   ctx: SlideCtx,
   coord: CoordCtx,
-): SceneNode | undefined {
+): Promise<SceneNode | undefined> {
   switch (el.local) {
     case "sp":
       return buildShape(el, ctx, coord);
@@ -2131,9 +2235,9 @@ function buildChild(
     case "cxnSp":
       return buildConnector(el, ctx, coord);
     case "graphicFrame":
-      return buildGraphicFrame(el, ctx, coord);
+      return await buildGraphicFrame(el, ctx, coord);
     case "grpSp":
-      return buildGroup(el, ctx, coord);
+      return await buildGroup(el, ctx, coord);
     default:
       return undefined;
   }
@@ -2152,7 +2256,10 @@ const NV_CONTAINER_BY_LOCAL: Record<string, string> = {
  * background panels) that PowerPoint renders beneath the slide's own shapes.
  * Placeholder definitions on those parts are style templates, not shapes.
  */
-function buildPartArtwork(part: PartData, ctx: SlideCtx): SceneNode[] {
+async function buildPartArtwork(
+  part: PartData,
+  ctx: SlideCtx,
+): Promise<SceneNode[]> {
   const spTree = childNamed(childNamed(part.root, "cSld"), "spTree");
   if (!spTree) return [];
   const partCtx: SlideCtx = {
@@ -2176,7 +2283,7 @@ function buildPartArtwork(part: PartData, ctx: SlideCtx): SceneNode[] {
       const ph = childNamed(childNamed(nv, "nvPr"), "ph");
       if (ph) continue;
     }
-    const node = buildChild(child, partCtx, coord);
+    const node = await buildChild(child, partCtx, coord);
     if (node) nodes.push(node);
   }
   return nodes;
@@ -2454,6 +2561,7 @@ export class SceneBuilder {
       scale: this.scale,
       ppemu: this.ppemu,
       pkg: this.pkg,
+      loadXml: (part) => this.loadXml(part),
       warnings,
       warningSet,
     };
@@ -2467,8 +2575,8 @@ export class SceneBuilder {
     const nodes: SceneNode[] = [];
     // Master and layout artwork (non-placeholder shapes) sits beneath the
     // slide's own shapes, in master → layout → slide paint order.
-    if (master) nodes.push(...buildPartArtwork(master, ctx));
-    if (layout) nodes.push(...buildPartArtwork(layout, ctx));
+    if (master) nodes.push(...(await buildPartArtwork(master, ctx)));
+    if (layout) nodes.push(...(await buildPartArtwork(layout, ctx)));
     const spTree = childNamed(childNamed(root, "cSld"), "spTree");
     if (spTree) {
       const coord: CoordCtx = {
@@ -2480,7 +2588,7 @@ export class SceneBuilder {
       for (const child of spTree.children) {
         if (child.kind !== "element") continue;
         if (child.local === "nvGrpSpPr" || child.local === "grpSpPr") continue;
-        const node = buildChild(child, ctx, coord);
+        const node = await buildChild(child, ctx, coord);
         if (node) nodes.push(node);
       }
     }
