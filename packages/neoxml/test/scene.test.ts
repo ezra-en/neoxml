@@ -484,8 +484,8 @@ describe("SceneBuilder on MAHC Template", () => {
         connector: 1,
         group: 0,
       });
-      // Known non-fatal warnings: one gradient path approximation (slide 15)
-      // and one empty effectLst (slide 19).
+      // Known non-fatal fidelity warnings (gradient approximations,
+      // unsupported effects). Empty effectLst elements are no-ops.
       expect(totalWarnings).toBeLessThanOrEqual(10);
       const warningSummary: Record<string, number> = {};
       for (const scene of scenes) {
