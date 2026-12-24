@@ -9,6 +9,8 @@ export * from "./xml/serialize.ts";
 export * from "./model/presentation.ts";
 export * from "./scene/types.ts";
 export * from "./animation/types.ts";
+export * from "./animation/easing.ts";
+export * from "./animation/sample.ts";
 export * from "./transition/types.ts";
 export * from "./transition/morph.ts";
 export * from "./transition/describe.ts";
