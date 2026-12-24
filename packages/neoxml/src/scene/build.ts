@@ -29,15 +29,22 @@ import type {
   SceneBackground,
   SceneConnectorNode,
   SceneGroupNode,
+  SceneHyperlink,
   SceneImage,
   SceneNode,
   ScenePictureNode,
   SceneShapeNode,
+  SceneSlideAction,
   SceneTable,
   SceneTableCell,
   SceneTableNode,
   SceneText,
+  SceneTimingEffect,
+  SceneTimingStep,
+  SceneTimingSummary,
+  SceneTimingTrigger,
   SceneTransform,
+  SceneTransition,
   SlideScene,
   StrokeStyle,
   TextAlign,
@@ -237,6 +244,9 @@ interface SlideCtx {
   scale: number;
   ppemu: number;
   pkg: OpcPackage;
+  /** Lower-cased slide part name -> 1-based slide index. */
+  slideIndexByPart: Map<string, number>;
+  slideCount: number;
   warnings: string[];
   warningSet: Set<string>;
 }
@@ -344,6 +354,8 @@ interface NonVisual {
   id: string;
   name: string;
   ph?: PlaceholderSpec;
+  hyperlink?: SceneHyperlink;
+  mouseOverHyperlink?: SceneHyperlink;
 }
 
 function readPlaceholderSpec(
@@ -359,7 +371,11 @@ function readPlaceholderSpec(
   return spec;
 }
 
-function readNonVisual(el: XmlElement, nvLocal: string): NonVisual {
+function readNonVisual(
+  el: XmlElement,
+  nvLocal: string,
+  ctx: SlideCtx,
+): NonVisual {
   const nv = childNamed(el, nvLocal);
   const cNvPr = childNamed(nv, "cNvPr");
   const ph = readPlaceholderSpec(nv);
@@ -368,7 +384,27 @@ function readNonVisual(el: XmlElement, nvLocal: string): NonVisual {
     name: attr(cNvPr, "name") ?? "",
   };
   if (ph) info.ph = ph;
+  if (cNvPr) {
+    const label = info.name || info.id || el.local;
+    const hyperlink = parseHyperlink(
+      childNamed(cNvPr, "hlinkClick"),
+      ctx,
+      label,
+    );
+    if (hyperlink) info.hyperlink = hyperlink;
+    const hover = parseHyperlink(
+      childNamed(cNvPr, "hlinkHover"),
+      ctx,
+      label,
+    );
+    if (hover) info.mouseOverHyperlink = hover;
+  }
   return info;
+}
+
+function applyNonVisualLinks(node: SceneNode, nv: NonVisual): void {
+  if (nv.hyperlink) node.hyperlink = nv.hyperlink;
+  if (nv.mouseOverHyperlink) node.mouseOverHyperlink = nv.mouseOverHyperlink;
 }
 
 const TITLE_TYPES = new Set(["title", "ctrTitle"]);
@@ -981,6 +1017,7 @@ interface RunProps {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
+  hyperlink?: SceneHyperlink;
 }
 
 function applyRunProps(
@@ -1015,6 +1052,15 @@ function applyRunProps(
       target.fontTypeface = tf.trim();
     }
   }
+
+  if (el.local === "rPr") {
+    const hyperlink = parseHyperlink(
+      childNamed(el, "hlinkClick"),
+      ctx,
+      "text run",
+    );
+    if (hyperlink) target.hyperlink = hyperlink;
+  }
 }
 
 function resolveTypeface(typeface: string, theme: ThemeData): string {
@@ -1039,7 +1085,7 @@ function finalizeRun(
     ctx.theme,
   );
   const color = props.color ?? resolveSchemeColor("tx1", ctx.colorCtx);
-  return {
+  const run: TextRun = {
     text,
     fontSize,
     fontFamily,
@@ -1049,6 +1095,8 @@ function finalizeRun(
     strike: props.strike ?? false,
     color,
   };
+  if (props.hyperlink) run.hyperlink = props.hyperlink;
+  return run;
 }
 
 function mapAlign(value: string): TextAlign | undefined {
@@ -1648,6 +1696,762 @@ function resolveBackground(
 }
 
 // ---------------------------------------------------------------------------
+// Interactions: hyperlinks, transitions, timing summary
+// ---------------------------------------------------------------------------
+
+function parsePpActionUri(action: string): {
+  kind: "sldjump" | "showjump" | "other";
+  jump?: string;
+} {
+  const trimmed = action.trim();
+  const prefix = "ppaction://";
+  if (
+    trimmed.length < prefix.length ||
+    trimmed.slice(0, prefix.length).toLowerCase() !== prefix
+  ) {
+    return { kind: "other" };
+  }
+  const body = trimmed.slice(prefix.length);
+  const q = body.indexOf("?");
+  const name = (q === -1 ? body : body.slice(0, q)).toLowerCase();
+  const query = q === -1 ? "" : body.slice(q + 1);
+  if (name === "hlinksldjump") return { kind: "sldjump" };
+  if (name === "hlinkshowjump") {
+    const jump = queryParam(query, "jump");
+    return jump === undefined
+      ? { kind: "showjump" }
+      : { kind: "showjump", jump };
+  }
+  return { kind: "other" };
+}
+
+function queryParam(query: string, name: string): string | undefined {
+  if (query === "") return undefined;
+  for (const part of query.split("&")) {
+    if (part === "") continue;
+    const eq = part.indexOf("=");
+    const rawKey = eq === -1 ? part : part.slice(0, eq);
+    const rawValue = eq === -1 ? "" : part.slice(eq + 1);
+    let key = rawKey;
+    let value = rawValue;
+    try {
+      key = decodeURIComponent(rawKey.replace(/\+/g, " "));
+      value = decodeURIComponent(rawValue.replace(/\+/g, " "));
+    } catch {
+      // Keep raw values for malformed URI escapes.
+    }
+    if (key === name) return value;
+  }
+  return undefined;
+}
+
+function resolveShowJump(ctx: SlideCtx, jump: string): number | undefined {
+  switch (jump.trim().toLowerCase()) {
+    case "nextslide":
+      return ctx.index + 1 <= ctx.slideCount ? ctx.index + 1 : undefined;
+    case "previousslide":
+      return ctx.index - 1 >= 1 ? ctx.index - 1 : undefined;
+    case "firstslide":
+      return ctx.slideCount > 0 ? 1 : undefined;
+    case "lastslide":
+      return ctx.slideCount > 0 ? ctx.slideCount : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function applyPpAction(
+  target: SceneHyperlink,
+  action: string,
+  relId: string | undefined,
+  ctx: SlideCtx,
+  label: string,
+): void {
+  const parsed = parsePpActionUri(action);
+  if (parsed.jump !== undefined) target.jump = parsed.jump;
+  if (parsed.kind === "sldjump") {
+    const rel = relId ? ctx.relsById.get(relId) : undefined;
+    if (rel) {
+      const external = rel.targetMode?.toLowerCase() === "external";
+      const resolvedPart = external
+        ? null
+        : ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
+      const slideIndex = resolvedPart
+        ? ctx.slideIndexByPart.get(resolvedPart.toLowerCase())
+        : undefined;
+      if (slideIndex !== undefined) {
+        target.slideIndex = slideIndex;
+      } else {
+        warn(
+          ctx,
+          `hyperlink "${label}" slide jump target "${rel.target}" could not be resolved to a slide`,
+        );
+      }
+    } else if (!relId) {
+      warn(ctx, `hyperlink "${label}" slide jump has no relationship target`);
+    }
+  } else if (parsed.kind === "showjump" && parsed.jump !== undefined) {
+    const index = resolveShowJump(ctx, parsed.jump);
+    if (index !== undefined) target.slideIndex = index;
+  }
+}
+
+function parseHyperlink(
+  el: XmlElement | undefined,
+  ctx: SlideCtx,
+  label: string,
+): SceneHyperlink | undefined {
+  if (!el) return undefined;
+  const link: SceneHyperlink = {};
+  const relIdRaw = attrNS(el, "id");
+  const relId =
+    relIdRaw !== undefined && relIdRaw.trim() !== ""
+      ? relIdRaw.trim()
+      : undefined;
+  const actionRaw = attr(el, "action");
+  const action =
+    actionRaw !== undefined && actionRaw.trim() !== ""
+      ? actionRaw.trim()
+      : undefined;
+  const tooltip = attr(el, "tooltip");
+  if (tooltip !== undefined && tooltip !== "") link.tooltip = tooltip;
+  if (action !== undefined) link.action = action;
+  if (relId !== undefined) {
+    link.relId = relId;
+    const rel = ctx.relsById.get(relId);
+    if (!rel) {
+      warn(ctx, `hyperlink "${label}" references missing relationship ${relId}`);
+    } else {
+      link.target = rel.target;
+      const external = rel.targetMode?.toLowerCase() === "external";
+      if (external) {
+        link.url = rel.target;
+      } else if (
+        action === undefined &&
+        rel.type.endsWith("/hyperlink") &&
+        /^[a-z][a-z0-9+.-]*:/i.test(rel.target)
+      ) {
+        // Tolerate hyperlink relationships that omit TargetMode="External".
+        link.url = rel.target;
+      } else if (action === undefined && rel.type.endsWith("/slide")) {
+        const resolved = ctx.pkg.resolveTarget(
+          ctx.slidePart,
+          rel.target,
+          rel.targetMode,
+        );
+        const slideIndex = resolved
+          ? ctx.slideIndexByPart.get(resolved.toLowerCase())
+          : undefined;
+        if (slideIndex !== undefined) link.slideIndex = slideIndex;
+      }
+    }
+  }
+  if (action !== undefined) {
+    applyPpAction(link, action, relId, ctx, label);
+  }
+  if (
+    link.url === undefined &&
+    link.slideIndex === undefined &&
+    link.action === undefined &&
+    link.relId === undefined &&
+    link.tooltip === undefined
+  ) {
+    return undefined;
+  }
+  return link;
+}
+
+function findSlideTransition(root: XmlElement): XmlElement | undefined {
+  const direct = childNamed(root, "transition");
+  if (direct) return direct;
+  for (const alt of childrenNamed(root, "AlternateContent")) {
+    for (const choice of childrenNamed(alt, "Choice")) {
+      const transition = childNamed(choice, "transition");
+      if (transition) return transition;
+    }
+    for (const fallback of childrenNamed(alt, "Fallback")) {
+      const transition = childNamed(fallback, "transition");
+      if (transition) return transition;
+    }
+  }
+  return undefined;
+}
+
+const TRANSITION_NON_EFFECT_CHILDREN = new Set(["sndAc", "extLst"]);
+
+function parseTransition(el: XmlElement): SceneTransition {
+  let effect: XmlElement | undefined;
+  for (const child of elementChildren(el)) {
+    if (TRANSITION_NON_EFFECT_CHILDREN.has(child.local)) continue;
+    effect = child;
+    break;
+  }
+  const transition: SceneTransition = {
+    type: effect ? effect.local : "none",
+  };
+  const spd = attr(el, "spd")?.trim();
+  if (spd) transition.speed = spd;
+  const advClick = attr(el, "advClick");
+  if (advClick !== undefined && advClick.trim() !== "") {
+    transition.advanceOnClick = parseOnOff(advClick);
+  }
+  const advTm = numAttr(el, "advTm");
+  if (advTm !== undefined && advTm >= 0) transition.advanceAfterMs = advTm;
+  const durRaw = attrNS(el, "dur");
+  if (durRaw !== undefined) {
+    const dur = Number(durRaw.trim());
+    if (Number.isFinite(dur) && dur >= 0) transition.durationMs = dur;
+  }
+  if (effect) {
+    const dir = attr(effect, "dir")?.trim() || attr(effect, "orient")?.trim();
+    if (dir) transition.direction = dir;
+    const raw: Record<string, string> = {};
+    for (const [key, value] of Object.entries(effect.attrs)) raw[key] = value;
+    if (Object.keys(raw).length > 0) transition.raw = raw;
+  }
+  return transition;
+}
+
+const TIMING_MAX_DEPTH = 48;
+const TIMING_MAX_NODES = 10000;
+const TIMING_MAX_BEHAVIOR_NODES = 400;
+
+const TIMING_BEHAVIOR_LOCALS = new Set([
+  "set",
+  "anim",
+  "animEffect",
+  "animMotion",
+  "animRot",
+  "animScale",
+  "animClr",
+  "cmd",
+  "audio",
+  "video",
+  "cMediaNode",
+]);
+
+const TIMING_SKIP_SUBTREES = new Set([
+  "cBhvr",
+  "stCondLst",
+  "endCondLst",
+  "tgtEl",
+  "attrNameLst",
+  "bldLst",
+]);
+
+interface TimingWalkState {
+  truncated: boolean;
+}
+
+interface TimingCondition {
+  indefinite: boolean;
+  trigger?: SceneTimingTrigger;
+  delayMs?: number;
+  event?: string;
+  targetNodeId?: string;
+}
+
+interface TimingMediaState {
+  count: number;
+  targets: string[];
+}
+
+interface TimingStats {
+  motionPathCount: number;
+}
+
+interface ParsedTiming {
+  summary: SceneTimingSummary;
+  actions: SceneSlideAction[];
+}
+
+function collectTimingElements(
+  root: XmlElement,
+  predicate: (el: XmlElement) => boolean,
+  state: TimingWalkState,
+): XmlElement[] {
+  const out: XmlElement[] = [];
+  const stack: Array<{ el: XmlElement; depth: number }> = [
+    { el: root, depth: 0 },
+  ];
+  let visited = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) continue;
+    if (visited >= TIMING_MAX_NODES) {
+      state.truncated = true;
+      break;
+    }
+    visited++;
+    if (item.depth > TIMING_MAX_DEPTH) {
+      state.truncated = true;
+      continue;
+    }
+    const el = item.el;
+    if (predicate(el)) out.push(el);
+    const children = el.children;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child && child.kind === "element") {
+        stack.push({ el: child, depth: item.depth + 1 });
+      }
+    }
+  }
+  return out;
+}
+
+function directTimingBehaviors(cTn: XmlElement): XmlElement[] {
+  const childTnLst = childNamed(cTn, "childTnLst");
+  if (!childTnLst) return [];
+  const out: XmlElement[] = [];
+  for (const child of elementChildren(childTnLst)) {
+    if (TIMING_BEHAVIOR_LOCALS.has(child.local)) out.push(child);
+  }
+  return out;
+}
+
+function timingBehaviors(cTn: XmlElement): XmlElement[] {
+  const direct = directTimingBehaviors(cTn);
+  if (direct.length > 0) return direct;
+  const childTnLst = childNamed(cTn, "childTnLst");
+  if (!childTnLst) return [];
+  const out: XmlElement[] = [];
+  const stack: Array<{ el: XmlElement; depth: number }> = [];
+  const rootChildren = elementChildren(childTnLst);
+  for (let i = rootChildren.length - 1; i >= 0; i--) {
+    const child = rootChildren[i];
+    if (child) stack.push({ el: child, depth: 1 });
+  }
+  let visited = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) continue;
+    if (visited >= TIMING_MAX_BEHAVIOR_NODES) break;
+    visited++;
+    if (item.depth > 8) continue;
+    const el = item.el;
+    if (TIMING_BEHAVIOR_LOCALS.has(el.local)) {
+      out.push(el);
+      continue;
+    }
+    if (
+      el.local === "cBhvr" ||
+      el.local === "stCondLst" ||
+      el.local === "endCondLst"
+    ) {
+      continue;
+    }
+    const children = elementChildren(el);
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child) stack.push({ el: child, depth: item.depth + 1 });
+    }
+  }
+  return out;
+}
+
+function isTimingEffectNode(cTn: XmlElement): boolean {
+  const nodeType = attr(cTn, "nodeType")?.trim();
+  if (
+    nodeType === "tmRoot" ||
+    nodeType === "mainSeq" ||
+    nodeType === "interactiveSeq"
+  ) {
+    return false;
+  }
+  if (attr(cTn, "presetClass") !== undefined) return true;
+  if (
+    nodeType === "clickEffect" ||
+    nodeType === "withEffect" ||
+    nodeType === "afterEffect"
+  ) {
+    return true;
+  }
+  return directTimingBehaviors(cTn).length > 0;
+}
+
+function collectTimingEffects(
+  root: XmlElement,
+  state: TimingWalkState,
+): XmlElement[] {
+  const out: XmlElement[] = [];
+  const stack: Array<{ el: XmlElement; depth: number }> = [
+    { el: root, depth: 0 },
+  ];
+  let visited = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) continue;
+    if (visited >= TIMING_MAX_NODES) {
+      state.truncated = true;
+      break;
+    }
+    visited++;
+    if (item.depth > TIMING_MAX_DEPTH) {
+      state.truncated = true;
+      continue;
+    }
+    const el = item.el;
+    if (el.local === "cTn" && isTimingEffectNode(el)) {
+      out.push(el);
+      continue;
+    }
+    if (TIMING_SKIP_SUBTREES.has(el.local)) continue;
+    const children = el.children;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child && child.kind === "element") {
+        stack.push({ el: child, depth: item.depth + 1 });
+      }
+    }
+  }
+  return out;
+}
+
+function findTimingSpid(el: XmlElement): string | undefined {
+  const own = attr(el, "spid")?.trim();
+  if (own) return own;
+  const stack: Array<{ el: XmlElement; depth: number }> = [];
+  const rootChildren = elementChildren(el);
+  for (let i = rootChildren.length - 1; i >= 0; i--) {
+    const child = rootChildren[i];
+    if (child) stack.push({ el: child, depth: 1 });
+  }
+  let visited = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) continue;
+    if (visited >= TIMING_MAX_BEHAVIOR_NODES) break;
+    visited++;
+    if (item.depth > 10) continue;
+    if (item.el.local === "spTgt") {
+      const spid = attr(item.el, "spid")?.trim();
+      if (spid) return spid;
+    }
+    const children = elementChildren(item.el);
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child) stack.push({ el: child, depth: item.depth + 1 });
+    }
+  }
+  return undefined;
+}
+
+function findFirstCtn(el: XmlElement): XmlElement | undefined {
+  const stack: Array<{ el: XmlElement; depth: number }> = [
+    { el, depth: 0 },
+  ];
+  let visited = 0;
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) continue;
+    if (visited >= 256) break;
+    visited++;
+    if (item.depth > 6) continue;
+    if (item.el.local === "cTn") return item.el;
+    const children = elementChildren(item.el);
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child) stack.push({ el: child, depth: item.depth + 1 });
+    }
+  }
+  return undefined;
+}
+
+function readTimingCondition(cTn: XmlElement): TimingCondition {
+  const condition: TimingCondition = { indefinite: false };
+  const stCondLst = childNamed(cTn, "stCondLst");
+  for (const cond of childrenNamed(stCondLst, "cond")) {
+    const evt = attr(cond, "evt")?.trim();
+    if (evt && condition.event === undefined) condition.event = evt;
+    const delayRaw = attr(cond, "delay")?.trim();
+    if (delayRaw !== undefined) {
+      if (delayRaw === "indefinite") {
+        condition.indefinite = true;
+      } else if (condition.delayMs === undefined) {
+        const delay = Number(delayRaw);
+        if (Number.isFinite(delay) && delay >= 0) condition.delayMs = delay;
+      }
+    }
+    if (condition.targetNodeId === undefined) {
+      const target = childNamed(childNamed(cond, "tgtEl"), "spTgt");
+      const spid = attr(target, "spid")?.trim();
+      if (spid) condition.targetNodeId = spid;
+    }
+  }
+  return condition;
+}
+
+function triggerFromNodeType(
+  nodeType: string | undefined,
+): SceneTimingTrigger | undefined {
+  switch (nodeType) {
+    case "clickEffect":
+    case "clickPar":
+      return "click";
+    case "withEffect":
+    case "withGroup":
+      return "withPrevious";
+    case "afterEffect":
+    case "afterGroup":
+      return "afterPrevious";
+    default:
+      return undefined;
+  }
+}
+
+function deriveTrigger(
+  cTn: XmlElement,
+  condition: TimingCondition,
+  fallback?: SceneTimingTrigger,
+): SceneTimingTrigger | undefined {
+  const nodeType = attr(cTn, "nodeType")?.trim();
+  const fromType = triggerFromNodeType(nodeType);
+  if (fromType !== undefined) return fromType;
+  if (condition.indefinite) return "click";
+  if (condition.event !== undefined) {
+    const event = condition.event.toLowerCase();
+    if (
+      event === "onclick" ||
+      event === "ondblclick" ||
+      event === "onnext" ||
+      event === "onprev" ||
+      event === "onmouseover" ||
+      event === "onmouseout"
+    ) {
+      return "click";
+    }
+    if (event === "onbegin" || event === "onend") return "afterPrevious";
+    return condition.event;
+  }
+  if (condition.delayMs !== undefined && condition.delayMs > 0) return "auto";
+  return fallback;
+}
+
+function parseTimingEffect(
+  cTn: XmlElement,
+  fallbackTrigger: SceneTimingTrigger,
+  stepEvent: string | undefined,
+  ctx: SlideCtx,
+  actions: SceneSlideAction[],
+  media: TimingMediaState,
+  stats: TimingStats,
+): SceneTimingEffect {
+  const behaviors = timingBehaviors(cTn);
+  const behaviorLocals: string[] = [];
+  let targetNodeId: string | undefined;
+  let motionPath: string | undefined;
+  let filter: string | undefined;
+  let command: string | undefined;
+  let hasMotion = false;
+  let hasMedia = false;
+  const actionStart = actions.length;
+
+  for (const behavior of behaviors) {
+    const local = behavior.local;
+    behaviorLocals.push(local);
+    const spid = findTimingSpid(behavior);
+    if (targetNodeId === undefined && spid !== undefined) {
+      targetNodeId = spid;
+    }
+    if (local === "animMotion") {
+      hasMotion = true;
+      const path = attr(behavior, "path")?.trim();
+      if (motionPath === undefined && path) motionPath = path;
+    } else if (local === "animEffect") {
+      const value = attr(behavior, "filter")?.trim();
+      if (filter === undefined && value) filter = value;
+    } else if (local === "cmd") {
+      const cmdText = attr(behavior, "cmd")?.trim();
+      if (command === undefined && cmdText) command = cmdText;
+      if (cmdText) {
+        const action: SceneSlideAction = { action: cmdText };
+        if (spid !== undefined) action.targetNodeId = spid;
+        const commandType = attr(behavior, "type")?.trim();
+        if (commandType) action.commandType = commandType;
+        if (stepEvent !== undefined) action.event = stepEvent;
+        applyPpAction(action, cmdText, undefined, ctx, "timing command");
+        actions.push(action);
+      }
+    } else if (
+      local === "audio" ||
+      local === "video" ||
+      local === "cMediaNode"
+    ) {
+      hasMedia = true;
+      media.count++;
+      if (spid !== undefined && !media.targets.includes(spid)) {
+        media.targets.push(spid);
+      }
+    }
+  }
+
+  const condition = readTimingCondition(cTn);
+  const trigger =
+    deriveTrigger(cTn, condition, fallbackTrigger) ?? fallbackTrigger;
+  const presetClassRaw = attr(cTn, "presetClass")?.trim();
+  const presetClass =
+    presetClassRaw !== undefined && presetClassRaw !== ""
+      ? presetClassRaw
+      : undefined;
+  const kind =
+    presetClass ??
+    (hasMotion
+      ? "path"
+      : hasMedia
+        ? "media"
+        : command !== undefined
+          ? "verb"
+          : (behaviorLocals[0] ?? "effect"));
+
+  const effect: SceneTimingEffect = {
+    kind,
+    trigger,
+    behaviors: behaviorLocals,
+  };
+  if (targetNodeId !== undefined) effect.targetNodeId = targetNodeId;
+  if (presetClass !== undefined) effect.presetClass = presetClass;
+  const presetId = parseInteger(attr(cTn, "presetID"));
+  if (presetId !== undefined) effect.presetId = presetId;
+  const presetSubtype = parseInteger(attr(cTn, "presetSubtype"));
+  if (presetSubtype !== undefined) effect.presetSubtype = presetSubtype;
+  const duration = numAttr(cTn, "dur");
+  if (duration !== undefined && duration >= 0) effect.durationMs = duration;
+  if (condition.delayMs !== undefined) effect.delayMs = condition.delayMs;
+  if (motionPath !== undefined) effect.motionPath = motionPath;
+  if (filter !== undefined) effect.filter = filter;
+  if (command !== undefined) effect.command = command;
+
+  if (presetClass === "path" || hasMotion) stats.motionPathCount++;
+  for (let i = actionStart; i < actions.length; i++) {
+    const action = actions[i]!;
+    if (action.targetNodeId === undefined && targetNodeId !== undefined) {
+      action.targetNodeId = targetNodeId;
+    }
+    if (action.event === undefined) {
+      const event = condition.event ?? stepEvent;
+      if (event !== undefined) action.event = event;
+    }
+  }
+  return effect;
+}
+
+function parseSlideTiming(ctx: SlideCtx, timingEl: XmlElement): ParsedTiming {
+  const walkState: TimingWalkState = { truncated: false };
+  const allCtns = collectTimingElements(
+    timingEl,
+    (el) => el.local === "cTn",
+    walkState,
+  );
+  const sequences = allCtns.filter((el) => {
+    const nodeType = attr(el, "nodeType")?.trim();
+    return nodeType === "mainSeq" || nodeType === "interactiveSeq";
+  });
+
+  const actions: SceneSlideAction[] = [];
+  const media: TimingMediaState = { count: 0, targets: [] };
+  const stats: TimingStats = { motionPathCount: 0 };
+  const steps: SceneTimingStep[] = [];
+  const seenEffects = new Set<XmlElement>();
+
+  for (const seqCtn of sequences) {
+    const nodeType = attr(seqCtn, "nodeType")?.trim();
+    const sequence = nodeType === "mainSeq" ? "main" : "interactive";
+    const seqCond = readTimingCondition(seqCtn);
+    const seqTrigger = deriveTrigger(seqCtn, seqCond) ?? "auto";
+    const childTnLst = childNamed(seqCtn, "childTnLst");
+    for (const stepEl of elementChildren(childTnLst)) {
+      const wrapperCtn = findFirstCtn(stepEl);
+      const wrapperCond: TimingCondition = wrapperCtn
+        ? readTimingCondition(wrapperCtn)
+        : { indefinite: false };
+      let wrapperTrigger = wrapperCtn
+        ? deriveTrigger(wrapperCtn, wrapperCond)
+        : undefined;
+      if (wrapperTrigger === undefined && sequence === "interactive") {
+        wrapperTrigger = seqTrigger;
+      }
+      const effectCtns = collectTimingEffects(stepEl, walkState);
+      if (effectCtns.length === 0) continue;
+      const fallback =
+        wrapperTrigger ??
+        (sequence === "interactive" ? seqTrigger : undefined) ??
+        "auto";
+      const stepEvent = wrapperCond.event ?? seqCond.event;
+      const effects: SceneTimingEffect[] = [];
+      for (const effectCtn of effectCtns) {
+        if (seenEffects.has(effectCtn)) continue;
+        seenEffects.add(effectCtn);
+        effects.push(
+          parseTimingEffect(
+            effectCtn,
+            fallback,
+            stepEvent,
+            ctx,
+            actions,
+            media,
+            stats,
+          ),
+        );
+      }
+      if (effects.length === 0) continue;
+      const stepTrigger =
+        wrapperTrigger ??
+        effects[0]?.trigger ??
+        (sequence === "interactive" ? seqTrigger : "auto");
+      const step: SceneTimingStep = {
+        trigger: stepTrigger,
+        effects,
+        sequence,
+      };
+      if (wrapperCond.delayMs !== undefined) {
+        step.delayMs = wrapperCond.delayMs;
+      }
+      const triggerNodeId = wrapperCond.targetNodeId ?? seqCond.targetNodeId;
+      if (triggerNodeId !== undefined) step.triggerNodeId = triggerNodeId;
+      if (stepEvent !== undefined) step.event = stepEvent;
+      steps.push(step);
+    }
+  }
+
+  // Effects outside a main/interactive sequence (malformed or exotic timing
+  // trees) are still captured as standalone steps.
+  for (const effectCtn of collectTimingEffects(timingEl, walkState)) {
+    if (seenEffects.has(effectCtn)) continue;
+    seenEffects.add(effectCtn);
+    const effect = parseTimingEffect(
+      effectCtn,
+      "auto",
+      undefined,
+      ctx,
+      actions,
+      media,
+      stats,
+    );
+    steps.push({
+      trigger: effect.trigger ?? "auto",
+      effects: [effect],
+      sequence: "unknown",
+    });
+  }
+
+  const summary: SceneTimingSummary = {
+    nodeCount: allCtns.length,
+    effectCount: steps.reduce((count, step) => count + step.effects.length, 0),
+    clickCount: steps.filter((step) => step.trigger === "click").length,
+    motionPathCount: stats.motionPathCount,
+    audioVideoCount: media.count,
+    audioVideoTargets: media.targets,
+    steps,
+  };
+  if (walkState.truncated) {
+    summary.truncated = true;
+    warn(ctx, "timing tree truncated (too deep or too large)");
+  }
+  return { summary, actions };
+}
+
+// ---------------------------------------------------------------------------
 // Shape / picture / connector / table / group builders
 // ---------------------------------------------------------------------------
 
@@ -1656,7 +2460,7 @@ function buildShape(
   ctx: SlideCtx,
   coord: CoordCtx,
 ): SceneShapeNode {
-  const nv = readNonVisual(sp, "nvSpPr");
+  const nv = readNonVisual(sp, "nvSpPr", ctx);
   const own = makeSpLike(sp);
   const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
   const chain: SpLike[] = [own];
@@ -1707,6 +2511,7 @@ function buildShape(
     // clipToBox here.
     node.text = text;
   }
+  applyNonVisualLinks(node, nv);
   return node;
 }
 
@@ -1715,7 +2520,7 @@ function buildPicture(
   ctx: SlideCtx,
   coord: CoordCtx,
 ): ScenePictureNode {
-  const nv = readNonVisual(pic, "nvPicPr");
+  const nv = readNonVisual(pic, "nvPicPr", ctx);
   const spPr = childNamed(pic, "spPr");
   const ownXfrm = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
   const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
@@ -1788,6 +2593,7 @@ function buildPicture(
   };
   if (explicitFill && explicitFill.type !== "none") node.fill = explicitFill;
   if (strokeResult.stroke) node.stroke = strokeResult.stroke;
+  applyNonVisualLinks(node, nv);
   return node;
 }
 
@@ -1796,7 +2602,7 @@ function buildConnector(
   ctx: SlideCtx,
   coord: CoordCtx,
 ): SceneConnectorNode {
-  const nv = readNonVisual(el, "nvCxnSpPr");
+  const nv = readNonVisual(el, "nvCxnSpPr", ctx);
   const own = makeSpLike(el);
   const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
   const chain: SpLike[] = [own];
@@ -1826,6 +2632,7 @@ function buildConnector(
     geometry: geometry.geometry,
   };
   if (stroke) node.stroke = stroke;
+  applyNonVisualLinks(node, nv);
   return node;
 }
 
@@ -1838,7 +2645,7 @@ function buildGraphicFrame(
   ctx: SlideCtx,
   coord: CoordCtx,
 ): SceneTableNode | undefined {
-  const nv = readNonVisual(el, "nvGraphicFramePr");
+  const nv = readNonVisual(el, "nvGraphicFramePr", ctx);
   const graphic = childNamed(el, "graphic");
   const graphicData = childNamed(graphic, "graphicData");
   const uri = attr(graphicData, "uri");
@@ -2064,7 +2871,7 @@ function buildGraphicFrame(
     cells,
   };
 
-  return {
+  const node: SceneTableNode = {
     id: nv.id,
     name: nv.name,
     kind: "table",
@@ -2072,6 +2879,8 @@ function buildGraphicFrame(
     opacity: 1,
     table,
   };
+  applyNonVisualLinks(node, nv);
+  return node;
 }
 
 function buildGroup(
@@ -2079,7 +2888,7 @@ function buildGroup(
   ctx: SlideCtx,
   coord: CoordCtx,
 ): SceneGroupNode {
-  const nv = readNonVisual(el, "nvGrpSpPr");
+  const nv = readNonVisual(el, "nvGrpSpPr", ctx);
   const grpSpPr = childNamed(el, "grpSpPr");
   const raw = completeXfrm(parseXfrm(childNamed(grpSpPr, "xfrm")));
   const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
@@ -2108,7 +2917,7 @@ function buildGroup(
     if (node) children.push(node);
   }
 
-  return {
+  const node: SceneGroupNode = {
     id: nv.id,
     name: nv.name,
     kind: "group",
@@ -2116,6 +2925,8 @@ function buildGroup(
     opacity: 1,
     children,
   };
+  applyNonVisualLinks(node, nv);
+  return node;
 }
 
 function buildChild(
@@ -2192,6 +3003,7 @@ export class SceneBuilder {
   private readonly scale: number;
   private readonly ppemu: number;
   private readonly measurer: TextMeasurer | undefined;
+  private readonly slideIndexByPart: Map<string, number>;
 
   private readonly slideCache = new Map<number, Promise<SlideScene>>();
   private readonly xmlCache = new Map<string, Promise<XmlElement>>();
@@ -2207,6 +3019,10 @@ export class SceneBuilder {
     this.scale = Number.isFinite(scale) && scale > 0 ? scale : 1;
     this.ppemu = this.scale / EMU_PER_PX;
     this.measurer = options.measurer;
+    this.slideIndexByPart = new Map();
+    for (const [i, name] of presentation.slidePartNames.entries()) {
+      this.slideIndexByPart.set(name.toLowerCase(), i + 1);
+    }
   }
 
   /** Builds slide `index` (1-based). Results are cached per index. */
@@ -2454,12 +3270,23 @@ export class SceneBuilder {
       scale: this.scale,
       ppemu: this.ppemu,
       pkg: this.pkg,
+      slideIndexByPart: this.slideIndexByPart,
+      slideCount: this.presentation.slideCount,
       warnings,
       warningSet,
     };
 
-    if (childNamed(root, "timing")) {
+    const transitionEl = findSlideTransition(root);
+    const transition = transitionEl ? parseTransition(transitionEl) : undefined;
+
+    let timing: SceneTimingSummary | undefined;
+    let actions: SceneSlideAction[] = [];
+    const timingEl = childNamed(root, "timing");
+    if (timingEl) {
       warn(ctx, "timing/animation present (not rendered)");
+      const parsed = parseSlideTiming(ctx, timingEl);
+      timing = parsed.summary;
+      actions = parsed.actions;
     }
 
     const background = resolveBackground(root, ctx);
@@ -2485,7 +3312,7 @@ export class SceneBuilder {
       }
     }
 
-    return {
+    const scene: SlideScene = {
       index,
       width: this.presentation.slideSize.cx * this.ppemu,
       height: this.presentation.slideSize.cy * this.ppemu,
@@ -2494,6 +3321,10 @@ export class SceneBuilder {
       nodes,
       warnings,
     };
+    if (transition) scene.transition = transition;
+    if (timing) scene.timing = timing;
+    if (actions.length > 0) scene.actions = actions;
+    return scene;
   }
 }
 

@@ -73,6 +73,26 @@ export interface TextMeasurer {
   metrics?(font: FontSpec): { ascent: number; descent: number };
 }
 
+export interface SceneHyperlink {
+  /** External URL target when the link leaves the package. */
+  url?: string;
+  /** 1-based target slide index for internal slide jumps resolved in this presentation. */
+  slideIndex?: number;
+  /**
+   * Raw action URI, e.g. "ppaction://hlinksldjump" or
+   * "ppaction://hlinkshowjump?jump=nextslide".
+   */
+  action?: string;
+  /** Tooltip text (`a:hlinkClick/@tooltip`). */
+  tooltip?: string;
+  /** Relationship id from `r:id`, when present. */
+  relId?: string;
+  /** Raw relationship target as written in the part's `.rels`, when present. */
+  target?: string;
+  /** Show-jump keyword parsed from `ppaction://hlinkshowjump?jump=...`. */
+  jump?: string;
+}
+
 export interface TextRun {
   text: string;
   /** px (pt converted to px at 96 dpi and scaled) */
@@ -84,6 +104,8 @@ export interface TextRun {
   underline: boolean;
   strike: boolean;
   color: RGBA;
+  /** Run-level click hyperlink (`a:rPr/a:hlinkClick`). */
+  hyperlink?: SceneHyperlink;
 }
 
 export type TextBullet =
@@ -228,6 +250,10 @@ export interface SceneNodeBase {
   opacity: number;
   /** Clip drawing to the node's own box (e.g. text boxes). */
   clipToBox?: boolean;
+  /** Click hyperlink / action (`a:hlinkClick` on the node's `p:cNvPr`). */
+  hyperlink?: SceneHyperlink;
+  /** Hover hyperlink / action (`a:hlinkHover` on the node's `p:cNvPr`). */
+  mouseOverHyperlink?: SceneHyperlink;
 }
 
 export interface SceneShapeNode extends SceneNodeBase {
@@ -302,6 +328,111 @@ export interface SceneBackground {
   image?: SceneImage;
 }
 
+export interface SceneTransition {
+  /**
+   * Transition effect local name: "fade", "push", "wipe", "morph", "cut", ...
+   * or "none" when `p:transition` has no effect child.
+   */
+  type: string;
+  /** OOXML `spd` attribute ("slow" | "med" | "fast"). */
+  speed?: string;
+  /**
+   * OOXML `advClick` attribute. Absent means PowerPoint's default (advance on
+   * click).
+   */
+  advanceOnClick?: boolean;
+  /** OOXML `advTm` advance-after time in ms. */
+  advanceAfterMs?: number;
+  /** Extended transition duration (`p14:dur`) in ms when present. */
+  durationMs?: number;
+  /** Effect direction/orientation from `dir` or `orient`, when present. */
+  direction?: string;
+  /** Attributes of the effect element (or transition element if no effect). */
+  raw?: Record<string, string>;
+}
+
+/** Timing trigger normalized to PowerPoint's common values. */
+export type SceneTimingTrigger =
+  | "click"
+  | "withPrevious"
+  | "afterPrevious"
+  | "auto"
+  | (string & {});
+
+export interface SceneTimingEffect {
+  /**
+   * Effect class: presetClass ("entr", "exit", "emph", "path", "verb",
+   * "media") when present, otherwise derived from its behavior elements.
+   */
+  kind: string;
+  /** Target shape id (`p:spTgt/@spid`) when known. */
+  targetNodeId?: string;
+  /** Trigger of this effect within its step. */
+  trigger?: SceneTimingTrigger;
+  /** OOXML `presetClass` attribute when present. */
+  presetClass?: string;
+  /** OOXML `presetID` attribute when present. */
+  presetId?: number;
+  /** OOXML `presetSubtype` attribute when present. */
+  presetSubtype?: number;
+  /** Local names of behavior elements (animEffect, set, animMotion, cmd, ...). */
+  behaviors: string[];
+  /** Effect duration in ms (`dur` attribute), when numeric. */
+  durationMs?: number;
+  /** Start delay in ms (`stCondLst/cond/@delay`), when numeric. */
+  delayMs?: number;
+  /** SVG-like motion path from `p:animMotion/@path`, when present. */
+  motionPath?: string;
+  /** Filter from `p:animEffect/@filter` (e.g. "fade", "wipe(up)"). */
+  filter?: string;
+  /** Command URI from `p:cmd/@cmd`, when present. */
+  command?: string;
+}
+
+export interface SceneTimingStep {
+  /** Primary trigger of the step ("click", "withPrevious", "afterPrevious", "auto", ...). */
+  trigger: SceneTimingTrigger;
+  effects: SceneTimingEffect[];
+  /** Step start delay in ms, when numeric. */
+  delayMs?: number;
+  /** Target shape id for interactive/shape-scoped triggers, when known. */
+  triggerNodeId?: string;
+  /** Trigger event name from the timing condition (e.g. "onClick"). */
+  event?: string;
+  /** "main", "interactive", or another raw `nodeType`; "unknown" if unclassified. */
+  sequence?: string;
+}
+
+/** Compact, renderer-agnostic summary of `p:timing` animation metadata. */
+export interface SceneTimingSummary {
+  /** Total `p:cTn` timing nodes encountered. */
+  nodeCount: number;
+  /** Total animation effects across all steps. */
+  effectCount: number;
+  /** Number of steps whose primary trigger is "click". */
+  clickCount: number;
+  /** Number of effects with a motion path (`animMotion` or presetClass "path"). */
+  motionPathCount: number;
+  /** Number of audio/video timing behavior elements found. */
+  audioVideoCount: number;
+  /** Unique target shape ids for audio/video timing elements, in order. */
+  audioVideoTargets: string[];
+  /** Top-level steps/sequences in document order. */
+  steps: SceneTimingStep[];
+  /** True when traversal hit the depth/node budget and results are partial. */
+  truncated?: boolean;
+}
+
+export interface SceneSlideAction extends SceneHyperlink {
+  action: string;
+  /** Target shape node id for shape-scoped/interactive timing commands. */
+  targetNodeId?: string;
+  /** Trigger event name from the timing condition (e.g. "onClick"). */
+  event?: string;
+  /** OOXML command type attribute (e.g. "verb", "call"). */
+  commandType?: string;
+}
+
 export interface SlideScene {
   /** 1-based slide index. */
   index: number;
@@ -312,6 +443,12 @@ export interface SlideScene {
   background: SceneBackground;
   /** z-order, bottom to top. */
   nodes: SceneNode[];
+  /** Slide transition metadata (`p:transition`); not rendered statically. */
+  transition?: SceneTransition;
+  /** Compact animation summary from `p:timing`; not rendered statically. */
+  timing?: SceneTimingSummary;
+  /** Slide-level actions collected from timing commands (`p:cmd`). */
+  actions?: SceneSlideAction[];
   /** Non-fatal fidelity warnings (unsupported features encountered). */
   warnings: string[];
 }
