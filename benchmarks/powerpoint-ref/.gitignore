@@ -1,0 +1,10 @@
+# Generated capture artifacts (local/private QA; never commit)
+out/
+tmp/
+static/
+frames/
+*.mp4
+*.wmv
+*.png
+capture.json
+*.log
