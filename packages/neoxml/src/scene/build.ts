@@ -63,6 +63,7 @@ const EMU_PER_PX = 9525;
 const PT_TO_PX = 96 / 72;
 const DEFAULT_INSET_X = 91440;
 const DEFAULT_INSET_Y = 45720;
+const DIAGRAM_URI = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 
 export interface SceneBuildOptions {
   /** 1 = 96 dpi (1 px = 9525 EMU). All px values multiply by scale. Default 1. */
@@ -224,10 +225,26 @@ interface CoordCtx {
   offsetY: number;
 }
 
+type DiagramDrawingInfo =
+  | {
+      ok: true;
+      drawingPart: string;
+      root: XmlElement;
+      relsById: Map<string, Relationship>;
+    }
+  | { ok: false; error: string };
+
+interface DiagramIdState {
+  used: Set<string>;
+  next: number;
+}
+
 interface SlideCtx {
   index: number;
   slidePart: string;
   relsById: Map<string, Relationship>;
+  /** Diagram drawing parts resolved during async preload, keyed by dgm:relIds. */
+  diagrams: Map<XmlElement, DiagramDrawingInfo>;
   theme: ThemeData;
   colorCtx: ColorContext;
   master?: MasterData;
@@ -964,8 +981,14 @@ function resolveGeometry(
 }
 
 function checkEffectLst(spPr: XmlElement | undefined, ctx: SlideCtx): void {
-  if (spPr && childNamed(spPr, "effectLst")) {
-    warn(ctx, "unsupported effectLst (ignored)");
+  if (!spPr) return;
+  const effectLst = childNamed(spPr, "effectLst");
+  if (!effectLst) return;
+  for (const child of effectLst.children) {
+    if (child.kind === "element") {
+      warn(ctx, "unsupported effectLst (ignored)");
+      return;
+    }
   }
 }
 
@@ -1833,20 +1856,458 @@ function isTrueAttr(value: string | undefined): boolean {
   return value === "1" || value === "true";
 }
 
+// ---------------------------------------------------------------------------
+// SmartArt / DrawingML diagrams
+// ---------------------------------------------------------------------------
+
+function errorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const newline = raw.indexOf("\n");
+  return newline >= 0 ? raw.slice(0, newline) : raw;
+}
+
+function relsToMap(
+  rels: readonly Relationship[],
+): Map<string, Relationship> {
+  const map = new Map<string, Relationship>();
+  for (const rel of rels) map.set(rel.id, rel);
+  return map;
+}
+
+function isDiagramDrawingRel(rel: Relationship): boolean {
+  return rel.type.toLowerCase().endsWith("/diagramdrawing");
+}
+
+function collectDescendants(root: XmlElement, local: string): XmlElement[] {
+  const out: XmlElement[] = [];
+  const stack: XmlElement[] = [root];
+  while (stack.length > 0) {
+    const el = stack.pop();
+    if (!el) continue;
+    if (el !== root && el.local === local) out.push(el);
+    for (let i = el.children.length - 1; i >= 0; i--) {
+      const child = el.children[i];
+      if (child && child.kind === "element") stack.push(child);
+    }
+  }
+  return out;
+}
+
+function findDescendant(root: XmlElement, local: string): XmlElement | undefined {
+  const stack: XmlElement[] = [root];
+  while (stack.length > 0) {
+    const el = stack.pop();
+    if (!el) continue;
+    if (el !== root && el.local === local) return el;
+    for (let i = el.children.length - 1; i >= 0; i--) {
+      const child = el.children[i];
+      if (child && child.kind === "element") stack.push(child);
+    }
+  }
+  return undefined;
+}
+
+function allocDiagramId(
+  state: DiagramIdState,
+  preferred: string,
+  fallback: string,
+): string {
+  const base =
+    preferred !== ""
+      ? preferred
+      : `${fallback !== "" ? fallback : "node"}-${state.next++}`;
+  let id = base;
+  let suffix = 2;
+  while (state.used.has(id)) {
+    id = `${base}-${suffix}`;
+    suffix++;
+  }
+  state.used.add(id);
+  return id;
+}
+
+function txBodyHasText(txBody: XmlElement): boolean {
+  const stack: XmlElement[] = [txBody];
+  while (stack.length > 0) {
+    const el = stack.pop();
+    if (!el) continue;
+    for (const child of el.children) {
+      if (child.kind === "text") {
+        if (child.text.trim() !== "") return true;
+      } else if (child.local === "br") {
+        return true;
+      } else {
+        stack.push(child);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns the text transform (dsp:txXfrm) when it describes a different box
+ * than the shape's own spPr/xfrm. Equal boxes keep text attached to the shape
+ * so it inherits the shape transform (including rotation/flip).
+ */
+function differentTxXfrm(
+  txRaw: RawXfrm | undefined,
+  shapeRaw: RawXfrm | undefined,
+): RawXfrm | undefined {
+  if (!txRaw) return undefined;
+  if (!shapeRaw) return txRaw;
+  const same =
+    Math.abs(txRaw.x - shapeRaw.x) < 0.01 &&
+    Math.abs(txRaw.y - shapeRaw.y) < 0.01 &&
+    Math.abs(txRaw.cx - shapeRaw.cx) < 0.01 &&
+    Math.abs(txRaw.cy - shapeRaw.cy) < 0.01;
+  return same ? undefined : txRaw;
+}
+
+interface DiagramTextOwner {
+  id: string;
+  name: string;
+}
+
+function buildDiagramTextNode(
+  owner: DiagramTextOwner,
+  txBody: XmlElement,
+  txRaw: RawXfrm,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  state: DiagramIdState,
+): SceneShapeNode | undefined {
+  if (!txBodyHasText(txBody)) return undefined;
+  const transform = rawToSceneTransform(txRaw, coord);
+  const text = buildShapeText(
+    ctx,
+    txBody,
+    {},
+    transform.width,
+    transform.height,
+  );
+  const baseName = owner.name !== "" ? owner.name : owner.id;
+  return {
+    id: allocDiagramId(state, `${owner.id}-text`, "smartart-text"),
+    name: baseName !== "" ? `${baseName} Text` : "",
+    kind: "shape",
+    transform,
+    opacity: 1,
+    geometry: "rect",
+    fill: { type: "none" },
+    text,
+  };
+}
+
+function buildDiagramPictureShape(
+  sp: XmlElement,
+  spPr: XmlElement | undefined,
+  blipFill: XmlElement,
+  txBody: XmlElement | undefined,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  state: DiagramIdState,
+): SceneNode[] | undefined {
+  const nv = readNonVisual(sp, "nvSpPr");
+  const label = nv.name || nv.id || "shape";
+  const raw = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+  if (!raw) {
+    warn(ctx, `SmartArt shape "${label}" has no complete xfrm`);
+  }
+
+  const blip = childNamed(blipFill, "blip");
+  if (!blip) {
+    warn(ctx, `SmartArt picture "${label}" has no blip (rendered as shape)`);
+    return undefined;
+  }
+  const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
+  if (!relId) {
+    warn(
+      ctx,
+      `SmartArt picture "${label}" has no image relationship (rendered as shape)`,
+    );
+    return undefined;
+  }
+  const rel = ctx.relsById.get(relId);
+  if (!rel) {
+    warn(
+      ctx,
+      `SmartArt picture "${label}" references missing relationship ${relId} (rendered as shape)`,
+    );
+    return undefined;
+  }
+  const resolved = ctx.pkg.resolveTarget(
+    ctx.slidePart,
+    rel.target,
+    rel.targetMode,
+  );
+  if (!resolved) {
+    warn(
+      ctx,
+      `SmartArt picture "${label}" has unresolved image target ${rel.target} (rendered as shape)`,
+    );
+    return undefined;
+  }
+
+  const own: SpLike = { spPr, style: childNamed(sp, "style") };
+  const geometry = resolveGeometry([own], "rect", ctx);
+  const strokeResult = strokeForChain([own], ctx);
+
+  const image: SceneImage = { part: resolved };
+  const crop = parseCrop(childNamed(blipFill, "srcRect"));
+  if (crop) image.crop = crop;
+  const alpha = parseImageAlpha(blip);
+  if (alpha !== undefined) image.opacity = alpha;
+
+  const node: ScenePictureNode = {
+    id: allocDiagramId(state, nv.id, "smartart-picture"),
+    name: nv.name,
+    kind: "picture",
+    transform,
+    opacity: 1,
+    geometry: geometry.geometry,
+    image,
+  };
+  if (strokeResult.stroke) node.stroke = strokeResult.stroke;
+
+  const out: SceneNode[] = [node];
+  const txRaw = differentTxXfrm(
+    completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))),
+    raw,
+  );
+  const textRaw = txRaw ?? raw;
+  if (txBody && textRaw) {
+    const textNode = buildDiagramTextNode(
+      node,
+      txBody,
+      textRaw,
+      ctx,
+      coord,
+      state,
+    );
+    if (textNode) out.push(textNode);
+  }
+  return out;
+}
+
+function buildDiagramShape(
+  sp: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  state: DiagramIdState,
+): SceneNode[] {
+  const spPr = childNamed(sp, "spPr");
+  const blipFill = childNamed(spPr, "blipFill");
+  const txBody = childNamed(sp, "txBody");
+  if (blipFill) {
+    const picture = buildDiagramPictureShape(
+      sp,
+      spPr,
+      blipFill,
+      txBody,
+      ctx,
+      coord,
+      state,
+    );
+    if (picture) return picture;
+  }
+
+  const shape = buildShape(sp, ctx, coord);
+  shape.id = allocDiagramId(state, shape.id, "smartart-shape");
+  const out: SceneNode[] = [shape];
+
+  const ownRaw = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
+  const txRaw = differentTxXfrm(
+    completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))),
+    ownRaw,
+  );
+  if (txRaw && txBody && txBodyHasText(txBody)) {
+    shape.text = undefined;
+    const textNode = buildDiagramTextNode(
+      shape,
+      txBody,
+      txRaw,
+      ctx,
+      coord,
+      state,
+    );
+    if (textNode) out.push(textNode);
+  }
+  return out;
+}
+
+function buildDiagramChildren(
+  container: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  state: DiagramIdState,
+): SceneNode[] {
+  const out: SceneNode[] = [];
+  for (const child of container.children) {
+    if (child.kind !== "element") continue;
+    switch (child.local) {
+      case "nvGrpSpPr":
+      case "grpSpPr":
+        continue;
+      case "sp": {
+        for (const node of buildDiagramShape(child, ctx, coord, state)) {
+          out.push(node);
+        }
+        break;
+      }
+      case "grpSp": {
+        out.push(buildDiagramGroup(child, ctx, coord, state));
+        break;
+      }
+      case "pic": {
+        const pic = buildPicture(child, ctx, coord);
+        pic.id = allocDiagramId(state, pic.id, "smartart-picture");
+        out.push(pic);
+        break;
+      }
+      case "cxnSp": {
+        const cxn = buildConnector(child, ctx, coord);
+        cxn.id = allocDiagramId(state, cxn.id, "smartart-connector");
+        out.push(cxn);
+        break;
+      }
+      default:
+        warn(
+          ctx,
+          `unsupported SmartArt drawing element "${child.local}" (skipped)`,
+        );
+        break;
+    }
+  }
+  return out;
+}
+
+function buildDiagramGroup(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  state: DiagramIdState,
+): SceneGroupNode {
+  const nv = readNonVisual(el, "nvGrpSpPr");
+  const grpSpPr = childNamed(el, "grpSpPr");
+  const raw = completeXfrm(parseXfrm(childNamed(grpSpPr, "xfrm")));
+  if (!raw) {
+    warn(ctx, `SmartArt group "${nv.name || nv.id}" has no complete xfrm`);
+  }
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  let childCoord: CoordCtx;
+  if (raw) {
+    const ratioX = raw.chExtCx !== 0 ? raw.cx / raw.chExtCx : 1;
+    const ratioY = raw.chExtCy !== 0 ? raw.cy / raw.chExtCy : 1;
+    const unitX = ratioX * coord.unitX;
+    const unitY = ratioY * coord.unitY;
+    childCoord = {
+      unitX,
+      unitY,
+      offsetX: -raw.chOffX * unitX,
+      offsetY: -raw.chOffY * unitY,
+    };
+  } else {
+    childCoord = coord;
+  }
+
+  return {
+    id: allocDiagramId(state, nv.id, "smartart-group"),
+    name: nv.name,
+    kind: "group",
+    transform,
+    opacity: 1,
+    children: buildDiagramChildren(el, ctx, childCoord, state),
+  };
+}
+
+function buildSmartArtFrame(
+  el: XmlElement,
+  ctx: SlideCtx,
+  coord: CoordCtx,
+  relIds: XmlElement | undefined,
+): SceneGroupNode | undefined {
+  const nv = readNonVisual(el, "nvGraphicFramePr");
+  const label = nv.name || nv.id || "SmartArt";
+  if (!relIds) {
+    warn(
+      ctx,
+      `SmartArt graphicFrame "${label}" is missing dgm:relIds (skipped)`,
+    );
+    return undefined;
+  }
+  const info = ctx.diagrams.get(relIds);
+  if (!info) {
+    warn(
+      ctx,
+      `SmartArt graphicFrame "${label}" drawing was not resolved (skipped)`,
+    );
+    return undefined;
+  }
+  if (!info.ok) {
+    warn(ctx, `SmartArt "${label}": ${info.error} (skipped)`);
+    return undefined;
+  }
+  const spTree = childNamed(info.root, "spTree");
+  if (!spTree) {
+    warn(ctx, `SmartArt "${label}": drawing has no spTree (skipped)`);
+    return undefined;
+  }
+
+  const raw = completeXfrm(parseXfrm(childNamed(el, "xfrm")));
+  if (!raw) {
+    warn(ctx, `SmartArt "${label}": graphicFrame has no complete xfrm`);
+  }
+  const transform = raw ? rawToSceneTransform(raw, coord) : zeroTransform();
+
+  const diagCtx: SlideCtx = {
+    ...ctx,
+    slidePart: info.drawingPart,
+    relsById: info.relsById,
+    layout: undefined,
+    master: undefined,
+  };
+  // Drawing shapes use the graphicFrame's local coordinate space (origin at
+  // the frame's top-left, in EMU at the same scale as the slide).
+  const childCoord: CoordCtx = {
+    unitX: coord.unitX,
+    unitY: coord.unitY,
+    offsetX: 0,
+    offsetY: 0,
+  };
+  const state: DiagramIdState = { used: new Set<string>(), next: 1 };
+  const id = allocDiagramId(state, nv.id, "smartart-frame");
+  const children = buildDiagramChildren(spTree, diagCtx, childCoord, state);
+
+  return {
+    id,
+    name: nv.name,
+    kind: "group",
+    transform,
+    opacity: 1,
+    children,
+  };
+}
+
 function buildGraphicFrame(
   el: XmlElement,
   ctx: SlideCtx,
   coord: CoordCtx,
-): SceneTableNode | undefined {
-  const nv = readNonVisual(el, "nvGraphicFramePr");
+): SceneNode | undefined {
   const graphic = childNamed(el, "graphic");
   const graphicData = childNamed(graphic, "graphicData");
   const uri = attr(graphicData, "uri");
   const tbl = childNamed(graphicData, "tbl");
   if (!tbl) {
+    const relIds = childNamed(graphicData, "relIds");
+    if (relIds || uri === DIAGRAM_URI) {
+      return buildSmartArtFrame(el, ctx, coord, relIds);
+    }
     warn(ctx, `unsupported graphicFrame ${uri ?? "unknown"}`);
     return undefined;
   }
+  const nv = readNonVisual(el, "nvGraphicFramePr");
 
   const raw = completeXfrm(parseXfrm(childNamed(el, "xfrm")));
 
@@ -2198,6 +2659,10 @@ export class SceneBuilder {
   private readonly themeCache = new Map<string, Promise<ThemeData>>();
   private readonly layoutCache = new Map<string, Promise<LayoutData>>();
   private readonly masterCache = new Map<string, Promise<MasterData>>();
+  private readonly diagramDrawingCache = new Map<
+    XmlElement,
+    DiagramDrawingInfo
+  >();
   private presInfoPromise: Promise<PresentationInfo> | undefined;
 
   constructor(presentation: Presentation, options: SceneBuildOptions = {}) {
@@ -2260,6 +2725,173 @@ export class SceneBuilder {
     return p;
   }
 
+  /**
+   * Resolves the pre-rendered DrawingML diagram drawing part for every
+   * SmartArt graphicFrame in `root` (slide, layout or master artwork) before
+   * the synchronous scene build runs. Failures are captured on the cache entry
+   * and surfaced as warnings when the frame is built.
+   */
+  private async preloadDiagrams(
+    root: XmlElement,
+    part: string,
+    relsById: Map<string, Relationship>,
+  ): Promise<void> {
+    const assignedSourceDrawingRels = new Set<string>();
+    for (const frame of collectDescendants(root, "graphicFrame")) {
+      const graphicData = childNamed(
+        childNamed(frame, "graphic"),
+        "graphicData",
+      );
+      const relIds = childNamed(graphicData, "relIds");
+      if (!relIds || this.diagramDrawingCache.has(relIds)) continue;
+      this.diagramDrawingCache.set(
+        relIds,
+        await this.resolveDiagramDrawing(
+          relIds,
+          part,
+          relsById,
+          assignedSourceDrawingRels,
+        ),
+      );
+    }
+  }
+
+  private async resolveDiagramDrawing(
+    relIds: XmlElement,
+    sourcePart: string,
+    relsById: Map<string, Relationship>,
+    assignedSourceDrawingRels: Set<string>,
+  ): Promise<DiagramDrawingInfo> {
+    const dmId = attrNS(relIds, "dm");
+    if (!dmId) {
+      return {
+        ok: false,
+        error: "dgm:relIds is missing the r:dm relationship id",
+      };
+    }
+    const dmRel = relsById.get(dmId);
+    if (!dmRel) {
+      return {
+        ok: false,
+        error: `diagram data relationship "${dmId}" not found`,
+      };
+    }
+    const dataPart = this.pkg.resolveTarget(
+      sourcePart,
+      dmRel.target,
+      dmRel.targetMode,
+    );
+    if (!dataPart || !this.pkg.hasPart(dataPart)) {
+      return {
+        ok: false,
+        error: `diagram data part not found ("${dmRel.target}")`,
+      };
+    }
+
+    let dataRels: Map<string, Relationship>;
+    try {
+      dataRels = relsToMap(await this.pkg.rels(dataPart));
+    } catch (err) {
+      return {
+        ok: false,
+        error: `diagram data relationships of "${dataPart}" could not be read: ${errorMessage(err)}`,
+      };
+    }
+
+    let drawingRel: Relationship | undefined;
+    let drawingSource = sourcePart;
+
+    // Newer packages put the diagramDrawing relationship on the data part.
+    for (const rel of dataRels.values()) {
+      if (!isDiagramDrawingRel(rel)) continue;
+      drawingRel = rel;
+      drawingSource = dataPart;
+      break;
+    }
+
+    if (!drawingRel) {
+      // Older packages keep it on the slide/layout/master and reference it
+      // through dsp:dataModelExt/@relId in the data part's extension list.
+      let dataRoot: XmlElement;
+      try {
+        dataRoot = await this.loadXml(dataPart);
+      } catch (err) {
+        return {
+          ok: false,
+          error: `diagram data part "${dataPart}" could not be parsed: ${errorMessage(err)}`,
+        };
+      }
+      const modelExt = findDescendant(dataRoot, "dataModelExt");
+      const extRelId = attr(modelExt, "relId");
+      if (extRelId !== undefined && extRelId !== "") {
+        const fromData = dataRels.get(extRelId);
+        if (fromData) {
+          drawingRel = fromData;
+          drawingSource = dataPart;
+        } else {
+          const fromSource = relsById.get(extRelId);
+          if (fromSource) {
+            drawingRel = fromSource;
+            drawingSource = sourcePart;
+          }
+        }
+      }
+      if (!drawingRel) {
+        for (const rel of relsById.values()) {
+          if (!isDiagramDrawingRel(rel)) continue;
+          const key = `${sourcePart}\u0000${rel.id}`;
+          if (assignedSourceDrawingRels.has(key)) continue;
+          assignedSourceDrawingRels.add(key);
+          drawingRel = rel;
+          drawingSource = sourcePart;
+          break;
+        }
+      }
+    }
+
+    if (!drawingRel) {
+      return {
+        ok: false,
+        error: `diagram drawing relationship not found for "${dataPart}"`,
+      };
+    }
+    const drawingPart = this.pkg.resolveTarget(
+      drawingSource,
+      drawingRel.target,
+      drawingRel.targetMode,
+    );
+    if (!drawingPart || !this.pkg.hasPart(drawingPart)) {
+      return {
+        ok: false,
+        error: `diagram drawing part not found ("${drawingRel.target}")`,
+      };
+    }
+
+    let drawingRoot: XmlElement;
+    try {
+      drawingRoot = await this.loadXml(drawingPart);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `diagram drawing part "${drawingPart}" could not be parsed: ${errorMessage(err)}`,
+      };
+    }
+
+    let drawingRels: Map<string, Relationship>;
+    try {
+      drawingRels = relsToMap(await this.pkg.rels(drawingPart));
+    } catch {
+      drawingRels = new Map();
+    }
+
+    return {
+      ok: true,
+      drawingPart,
+      root: drawingRoot,
+      relsById: drawingRels,
+    };
+  }
+
   private loadTheme(part: string): Promise<ThemeData> {
     let p = this.themeCache.get(part);
     if (!p) {
@@ -2279,6 +2911,7 @@ export class SceneBuilder {
         const relsById = new Map<string, Relationship>();
         for (const rel of rels) relsById.set(rel.id, rel);
         base.relsById = relsById;
+        await this.preloadDiagrams(root, part, relsById);
         const masterRel = rels.find((r) => r.type.endsWith("/slideMaster"));
         let masterPart: string | undefined;
         if (masterRel) {
@@ -2306,6 +2939,7 @@ export class SceneBuilder {
         const relsById = new Map<string, Relationship>();
         for (const rel of rels) relsById.set(rel.id, rel);
         base.relsById = relsById;
+        await this.preloadDiagrams(root, part, relsById);
         const clrMap: Record<string, string> = { ...DEFAULT_CLR_MAP };
         const clrMapEl = childNamed(root, "clrMap");
         if (clrMapEl) {
@@ -2384,6 +3018,7 @@ export class SceneBuilder {
     const rels = await this.pkg.rels(part);
     const relsById = new Map<string, Relationship>();
     for (const rel of rels) relsById.set(rel.id, rel);
+    await this.preloadDiagrams(root, part, relsById);
 
     // Slide -> layout.
     const layoutRel = rels.find((r) => r.type.endsWith("/slideLayout"));
@@ -2445,6 +3080,7 @@ export class SceneBuilder {
       index,
       slidePart: part,
       relsById,
+      diagrams: this.diagramDrawingCache,
       theme,
       colorCtx: { colors: theme.colors, clrMap },
       master,
