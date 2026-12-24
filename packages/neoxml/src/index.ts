@@ -9,6 +9,7 @@ export * from "./xml/serialize.ts";
 export * from "./model/presentation.ts";
 export * from "./scene/types.ts";
 export * from "./scene/build.ts";
+export * from "./scene/chart.ts";
 export * from "./scene/color.ts";
 export * from "./layout/text.ts";
 export * from "./edit/hit-test.ts";
