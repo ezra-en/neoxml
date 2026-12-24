@@ -62,6 +62,8 @@ export interface TransitionRenderResult {
 export interface MorphOptions {
   /** Cap on matched shape pairs (safety). */
   maxMatches?: number;
+  /** Morph mode: "byObject" (default), "byWord", or "byChar". */
+  option?: string;
 }
 
 export interface MorphResult {
