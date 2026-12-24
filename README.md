@@ -87,7 +87,7 @@ PowerPoint installation to delegate to.
 - **Previews and viewers**: render slides client-side, without uploading files to a conversion service.
 
 **Not the right tool yet if you need** to generate decks from scratch, rewrite text
-content through a high-level API, or render charts, SmartArt or animations.
+content through a high-level API, or play animations and video.
 
 **Non-goals**
 
@@ -219,12 +219,13 @@ The dev harness in `apps/harness` can still score any deck you supply:
 
 - **Package I/O:** OPC zip read/write, Zip64 reading, lazy inflate, raw-stream reuse on save.
 - **Reading and layout:** PresentationML model, theme/master/layout inheritance, rich text layout, tables, images, groups.
-- **Rendering:** Canvas2D backend.
+- **Rendering:** Canvas2D backend; basic ChartML (bar/column, line, area, pie, doughnut, scatter from cached values) and SmartArt diagrams (via pre-rendered drawing parts).
+- **Interactions metadata:** slide transitions, timing/animation summary, slide/URL hyperlinks and actions on the scene graph.
 - **Editing:** transform edits on top-level shapes, hit-testing, undo/redo, save.
 
 **Not yet**
 
-- **Rendering:** charts, SmartArt, OLE, video/audio, transitions/animations, shadows/glow and other effects, pattern fills, custom geometry.
+- **Rendering:** 3D/radar/bubble/surface charts and combos beyond the first chart, OLE, video/audio, transition/animation playback, shadows/glow and other effects, pattern fills, custom geometry.
 - **Editing:** inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping.
 - **APIs and formats:** typed CRUD domain objects, object-level generation, DOCX/XLSX object models.
 
