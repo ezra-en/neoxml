@@ -20,6 +20,7 @@
     "inspect": "bun run packages/neoxml/scripts/inspect.ts",
     "fetch:fixtures": "bun run benchmarks/fetch-fixtures.ts",
     "corpus": "bun run benchmarks/corpus-run.ts",
+    "ref:powerpoint": "bun run benchmarks/powerpoint-ref/export.ts",
     "harness": "bun run apps/harness/server.ts",
     "visual": "bun run apps/harness/visual-test.ts",
     "edit-test": "bun run apps/harness/edit-test.ts"

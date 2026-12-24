@@ -182,7 +182,7 @@ calibrated empirically:
 2. **Numeric fidelity**: synthetic decks with known timings assert exact sampled
    transforms/opacity/colors at fixed `timeMs`.
 3. **PowerPoint reference fidelity (COM)**: on a Windows machine with PowerPoint installed,
-   `benchmarks/powerpoint-ref/` exports:
+   [`benchmarks/powerpoint-ref/`](../benchmarks/powerpoint-ref/README.md) exports:
    - static slide PNGs via `Slide.Export`;
    - animation/transition reference video via `Presentation.CreateVideo` (fixed fps,
      default slide duration/timings), then extracts frames with ffmpeg;

@@ -80,6 +80,12 @@ the runner exit non-zero. SHA-256 mismatches always fail.
 > performance benchmark. The benchmark plan (synthetic decks, Bun + Chromium perf runs,
 > fidelity rendering) is in [`../docs/benchmarks.md`](../docs/benchmarks.md).
 
+## PowerPoint reference capture
+
+Animation/transition fidelity tooling lives in [`powerpoint-ref/`](./powerpoint-ref/README.md):
+`bun run ref:powerpoint --deck <file.pptx> --out <dir>` exports static PNGs and a reference
+video via desktop PowerPoint COM (Windows-only, local/private QA artifacts only).
+
 ## Adding fixtures
 
 1. Confirm the file is covered by a permissive license and copy its license/NOTICE into
