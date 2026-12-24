@@ -11,6 +11,7 @@ export * from "./scene/types.ts";
 export * from "./animation/types.ts";
 export * from "./transition/types.ts";
 export * from "./transition/morph.ts";
+export * from "./transition/describe.ts";
 export * from "./scene/build.ts";
 export * from "./scene/chart.ts";
 export * from "./scene/color.ts";
