@@ -75,7 +75,11 @@ export interface AnimationTrack {
   stepIndex: number;
   /** Absolute start time on the automatic playback schedule, in ms. */
   startMs: number;
-  /** Active duration (excluding delay), in ms. */
+  /**
+   * Simple (single-pass) active duration from p:cTn/@dur (excluding delay),
+   * in ms. Repeats / autoReverse expand the scheduled end time on the
+   * timeline but do not change this value.
+   */
   durationMs: number;
   /** Delay folded into startMs by the parser; kept for diagnostics. */
   delayMs?: number;
@@ -88,6 +92,8 @@ export interface AnimationTrack {
   repeatDurMs?: number;
   /** OOXML cTn/@fill: hold / freeze / remove ... */
   fill?: string;
+  /** OOXML cTn/@restart ("never" | "whenNotActive" | "always"), diagnostics. */
+  restart?: string;
   /** For attr/anim/set/color tracks: e.g. "ppt_x", "style.opacity", "fillcolor". */
   attrName?: string;
   /** For animEffect: e.g. "fade", "wipe(up)", "slide(fromLeft)", "wheel". */
@@ -98,6 +104,11 @@ export interface AnimationTrack {
   /** For set/attr/anim: simple from/to when no explicit keyframes exist. */
   from?: AnimationValue;
   to?: AnimationValue;
+  /**
+   * Relative "by" value (animScale fraction points, animRot degrees,
+   * animClr color).
+   */
+  by?: AnimationValue;
   /** Generic value keyframes (timeMs is track-local). */
   keyframes?: AnimationKeyframe[];
   /** Motion path offsets for kind === "motion". */
