@@ -1,0 +1,20 @@
+{
+  "name": "neoxml-renderer-webgpu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional WebGPU (vgpu/WGSL) transition shader test bed for neoxml, using deterministic headless pixel tests. Not part of the zero-dependency core.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@vgpu/wgsl": "0.7.1",
+    "vgpu": "0.7.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}
