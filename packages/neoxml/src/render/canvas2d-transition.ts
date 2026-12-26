@@ -8,9 +8,9 @@
  * Coordinate model:
  * - The caller owns the context transform (e.g. DPR scaling). The compositor
  *   never resets it and draws inside the logical rect `(0, 0, width, height)`.
- * - Every state change (alpha, clip, translate/scale) is wrapped in
- *   save/restore; clips are always balanced. `globalCompositeOperation` is
- *   never modified by this module.
+ * - Every state change (alpha, fillStyle, globalCompositeOperation, clip,
+ *   translate/scale) is wrapped in save/restore and restored on exit; clips
+ *   are always balanced.
  * - Frames are supplied as `TransitionFrameSource`; `image` is preferred
  *   (drawImage), otherwise `draw(ctx)` is invoked scaled to the target size.
  *
@@ -22,20 +22,33 @@
  * - `d` / `down` / `bottom`: downward (incoming comes from the top).
  * Unknown or missing directions fall back to `l` (OOXML default).
  *
- * Approximation notes:
- * - `checker`, `randombar` and `dissolve` use deterministic pseudo-random
- *   thresholds (fixed seeds) rather than PowerPoint's proprietary ordering.
+ * Calibration notes (COM pass 1, benchmarks/com-fidelity/REPORT.md):
+ * - `fade` and `push` drive their progress through the calibrated smoothstep
+ *   easing (`transitionEasedProgress`); `wipe`/other kinds stay linear.
+ * - `wipe` is a soft translating linear-gradient band (full ramp width
+ *   ≈59% of the travel axis) composited with `destination-in` /
+ *   `destination-over` inside a clip; endpoints remain exact frame swaps.
+ * - Fade still blends in sRGB-encoded space (Canvas2D has no per-pixel gamma
+ *   transfer without offscreen buffers); the measured ≈1.6 gamma finding is
+ *   exposed as `FADE_BLEND_GAMMA` / `fadeGammaBlendChannel` for software and
+ *   native pipelines.
+ * - `randombar` and `dissolve` use deterministic pseudo-random thresholds
+ *   (fixed seeds) rather than PowerPoint's proprietary ordering.
  * - `blinds` opens every slat simultaneously; `wheel` grows all spokes at
  *   the same angular speed.
- * - Effects above Tier 0 (`morph`, `cube`, `ripple`, ...) and Tier-0 kinds
- *   not implemented here fall back to a crossfade and return
+ * - `checker` is classified Tier 2 (PowerPoint renders a 3D tile flip, not
+ *   a flat mask), so Canvas2D falls back to fade with `exact: false`.
+ * - Effects above Tier 0 (`morph`, `cube`, `ripple`, `checker`, ...) and
+ *   unimplemented kinds fall back to a crossfade and return
  *   `{ exact: false, usedKind: "fade", warning }` — never a blank frame.
  */
 
 import {
+  WIPE_FEATHER_FULL_WIDTH_RATIO,
   classifyTransition,
   normalizeTransitionKind,
   rawAttribute,
+  transitionEasedProgress,
 } from "../transition/describe.ts";
 import type {
   TransitionCapabilities,
@@ -67,7 +80,6 @@ export const CANVAS2D_SUPPORTED_KINDS: readonly string[] = Object.freeze([
   "cover",
   "uncover",
   "blinds",
-  "checker",
   "randombar",
   "dissolve",
   "shape",
@@ -84,8 +96,6 @@ const SUPPORTED_KINDS: ReadonlySet<string> = new Set(
 
 // Deterministic layout constants (fixed so repeated renders are identical).
 const BLINDS_SLATS = 6;
-const CHECKER_COLS = 8;
-const CHECKER_ROWS = 6;
 const RANDOM_BAR_COUNT = 12;
 const DISSOLVE_COLS = 32;
 const DISSOLVE_ROWS = 18;
@@ -96,7 +106,6 @@ const RANDOM_BAR_SEED = 0x51ed270b;
 const DISSOLVE_SEED = 0x9e3779b9;
 // Fraction of the timeline over which staggered elements start appearing.
 const RANDOM_BAR_MAX_START = 0.6;
-const CHECKER_MAX_START = 0.75;
 const DISSOLVE_MAX_THRESHOLD = 0.95;
 
 type AxisOrientation = "horz" | "vert";
@@ -358,8 +367,13 @@ function addRect(
 // ---------------------------------------------------------------------------
 
 /**
- * Crossfade: outgoing at alpha (1 - p) under incoming at alpha p. At p = 0/1
- * only the corresponding frame is drawn (callers also fast-path endpoints).
+ * Opaque crossfade: outgoing frame at full opacity, then incoming frame
+ * overlaid at alpha = blend weight `progress` (already eased by the caller).
+ * At p = 0/1 only the corresponding frame is drawn (callers also fast-path
+ * endpoints). Blending is linear in sRGB-encoded values, matching Canvas2D's
+ * source-over space; the COM pass-1 gamma ≈ 1.6 finding is not applied per
+ * pixel here (that would need offscreen buffers/getImageData) and is exposed
+ * separately via `FADE_BLEND_GAMMA` / `fadeGammaBlendChannel`.
  */
 function drawFade(
   ctx: Ctx2D,
@@ -519,7 +533,47 @@ function wipeRect(
   }
 }
 
-function drawWipe(
+/**
+ * Linear-gradient ramp endpoints for the soft wipe edge. `alpha = 0` at the
+ * returned start point and `alpha = 1` at the returned end point, with the
+ * ramp length `F = ratio * axisLength`:
+ *
+ *   alpha(x) = clamp((x - (W - p * (W + F))) / F)   for dir "l" (`x` along
+ *   the travel axis; mirrored for r/u/d). At p = 0 the whole slide is 0; at
+ *   p = 1 the whole slide is 1, matching PowerPoint's translating soft band.
+ */
+function wipeGradientGeometry(
+  dir: Direction4,
+  progress: number,
+  width: number,
+  height: number,
+): { x0: number; y0: number; x1: number; y1: number } {
+  const axisLength = dir === "l" || dir === "r" ? width : height;
+  const feather = axisLength * WIPE_FEATHER_FULL_WIDTH_RATIO;
+  const start = axisLength - progress * (axisLength + feather);
+  switch (dir) {
+    case "l":
+      return { x0: start, y0: 0, x1: start + feather, y1: 0 };
+    case "r":
+      return {
+        x0: width - start,
+        y0: 0,
+        x1: width - start - feather,
+        y1: 0,
+      };
+    case "u":
+      return { x0: 0, y0: start, x1: 0, y1: start + feather };
+    case "d":
+      return {
+        x0: 0,
+        y0: height - start,
+        x1: 0,
+        y1: height - start - feather,
+      };
+  }
+}
+
+function drawWipeHard(
   ctx: Ctx2D,
   request: TransitionRequest,
   width: number,
@@ -531,6 +585,71 @@ function drawWipe(
   drawClippedLayer(ctx, request.from, request.to, width, height, (c) => {
     addRect(c, rect.x, rect.y, rect.w, rect.h);
   });
+}
+
+/**
+ * Soft wipe: outgoing frame opaque, incoming frame masked by a translating
+ * linear alpha ramp, composited inside a clip to the logical slide rect.
+ *
+ * The mask is applied with `destination-in` to the incoming layer and the
+ * outgoing layer is put back underneath with `destination-over` (opaque
+ * frames assumed, like the fade compositor). Caller `globalAlpha` is applied
+ * once at the end so the composed frame keeps the same overall opacity.
+ * Minimal contexts without gradients/fillRect fall back to the hard clip.
+ */
+function drawWipe(
+  ctx: Ctx2D,
+  request: TransitionRequest,
+  width: number,
+  height: number,
+  progress: number,
+  dir: Direction4,
+): void {
+  const ctxLike = ctx as unknown as {
+    createLinearGradient?: unknown;
+    fillRect?: unknown;
+  };
+  if (
+    typeof ctxLike.createLinearGradient !== "function" ||
+    typeof ctxLike.fillRect !== "function"
+  ) {
+    drawWipeHard(ctx, request, width, height, progress, dir);
+    return;
+  }
+  const alpha = baseAlpha(ctx);
+  const geometry = wipeGradientGeometry(dir, progress, width, height);
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.clip();
+    ctx.globalAlpha = 1;
+    drawFrame(ctx, request.to, width, height);
+
+    ctx.globalCompositeOperation = "destination-in";
+    const gradient = ctx.createLinearGradient(
+      geometry.x0,
+      geometry.y0,
+      geometry.x1,
+      geometry.y1,
+    );
+    gradient.addColorStop(0, "rgba(0,0,0,0)");
+    gradient.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.globalCompositeOperation = "destination-over";
+    drawFrame(ctx, request.from, width, height);
+
+    if (alpha < 1) {
+      // Apply caller opacity to the composed layer as a group.
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+  } finally {
+    ctx.restore();
+  }
 }
 
 /**
@@ -601,56 +720,6 @@ function drawBlinds(
       const open = band * progress;
       for (let i = 0; i < BLINDS_SLATS; i++) {
         addRect(c, i * band + (band - open) / 2, 0, open, height);
-      }
-    }
-  });
-}
-
-/**
- * Deterministic checkerboard wave. Each cell grows from its center once its
- * staggered start time is reached.
- */
-function checkerThreshold(
-  col: number,
-  row: number,
-  orient: AxisOrientation,
-): number {
-  const cx = CHECKER_COLS > 1 ? col / (CHECKER_COLS - 1) : 0;
-  const cy = CHECKER_ROWS > 1 ? row / (CHECKER_ROWS - 1) : 0;
-  if (orient === "horz") {
-    const secondary = (row & 1) === 0 ? cy : 1 - cy;
-    return 0.7 * cx + 0.3 * secondary;
-  }
-  const secondary = (col & 1) === 0 ? cx : 1 - cx;
-  return 0.7 * cy + 0.3 * secondary;
-}
-
-function drawChecker(
-  ctx: Ctx2D,
-  request: TransitionRequest,
-  width: number,
-  height: number,
-  progress: number,
-  orient: AxisOrientation,
-): void {
-  const cellW = width / CHECKER_COLS;
-  const cellH = height / CHECKER_ROWS;
-  drawClippedLayer(ctx, request.from, request.to, width, height, (c) => {
-    for (let row = 0; row < CHECKER_ROWS; row++) {
-      for (let col = 0; col < CHECKER_COLS; col++) {
-        const start =
-          checkerThreshold(col, row, orient) * CHECKER_MAX_START;
-        const local = clamp((progress - start) / (1 - start), 0, 1);
-        if (local <= 0) continue;
-        const w = cellW * local;
-        const h = cellH * local;
-        addRect(
-          c,
-          col * cellW + (cellW - w) / 2,
-          row * cellH + (cellH - h) / 2,
-          w,
-          h,
-        );
       }
     }
   });
@@ -945,7 +1014,13 @@ export function renderTransition2D(
   const failure = supportFailureReason(kind, tier, capabilities);
   if (failure !== undefined) {
     if (ctx && width > 0 && height > 0) {
-      drawFade(ctx, req as TransitionRequest, width, height, progress);
+      drawFade(
+        ctx,
+        req as TransitionRequest,
+        width,
+        height,
+        transitionEasedProgress("fade", progress),
+      );
     }
     const display = rawKind.trim() !== "" ? rawKind : kind;
     return fallbackResult(display, failure, capabilities.fallback !== false);
@@ -966,12 +1041,14 @@ export function renderTransition2D(
     return { exact: true, usedKind: kind };
   }
 
+  // Calibrated easing: smoothstep for fade/push, linear for the rest.
+  const eased = transitionEasedProgress(kind, progress);
   switch (kind) {
     case "fade":
-      drawFade(ctx, valid, width, height, progress);
+      drawFade(ctx, valid, width, height, eased);
       break;
     case "cut":
-      drawCut(ctx, valid, width, height, progress);
+      drawCut(ctx, valid, width, height, eased);
       break;
     case "push":
       drawPush(
@@ -979,7 +1056,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         parseDirection4(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
@@ -991,7 +1068,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         parseDirection4(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
@@ -1008,7 +1085,7 @@ export function renderTransition2D(
         parseInOutStrict(rawInOut) ??
         parseInOutStrict(effect?.direction) ??
         "out";
-      drawSplit(ctx, valid, width, height, progress, orient, inOut);
+      drawSplit(ctx, valid, width, height, eased, orient, inOut);
       break;
     }
     case "cover":
@@ -1017,7 +1094,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         parseDirection4(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
@@ -1029,7 +1106,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         parseDirection4(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
@@ -1041,19 +1118,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
-        parseAxisOrientation(
-          rawAttribute(effect?.raw, "dir") ?? effect?.direction,
-        ),
-      );
-      break;
-    case "checker":
-      drawChecker(
-        ctx,
-        valid,
-        width,
-        height,
-        progress,
+        eased,
         parseAxisOrientation(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
@@ -1065,14 +1130,14 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         parseAxisOrientation(
           rawAttribute(effect?.raw, "dir") ?? effect?.direction,
         ),
       );
       break;
     case "dissolve":
-      drawDissolve(ctx, valid, width, height, progress);
+      drawDissolve(ctx, valid, width, height, eased);
       break;
     case "shape":
     case "circle":
@@ -1083,7 +1148,7 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         resolveShapeGeometry(effect, kind),
       );
       break;
@@ -1094,14 +1159,14 @@ export function renderTransition2D(
         valid,
         width,
         height,
-        progress,
+        eased,
         resolveWheelSpokes(effect, kind),
       );
       break;
     default:
       // Unreachable while SUPPORTED_KINDS matches the switch above; keep a
       // safe fade fallback in case the two ever drift apart.
-      drawFade(ctx, valid, width, height, progress);
+      drawFade(ctx, valid, width, height, eased);
       return {
         exact: false,
         usedKind: "fade",

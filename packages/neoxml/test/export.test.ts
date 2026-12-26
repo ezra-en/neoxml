@@ -403,14 +403,15 @@ describe("planExport transitions", () => {
     ];
     const plan = planExport(scenes);
 
-    expect(plan.totalDurationMs).toBe(7500);
-    expect(plan.totalFrames).toBe(225);
+    // Calibrated speed defaults: fast -> 250 ms (COM pass 1).
+    expect(plan.totalDurationMs).toBe(7250);
+    expect(plan.totalFrames).toBe(218);
     expect(plan.segments).toEqual([
       { kind: "slide", slideIndex: 1, durationMs: 3000, startFrame: 0, frameCount: 90, startMs: 0 },
       { kind: "transition", slideIndex: 2, fromSlideIndex: 1, transitionKind: "fade", durationMs: 1000, startFrame: 90, frameCount: 30, startMs: 3000 },
       { kind: "slide", slideIndex: 2, durationMs: 2000, startFrame: 120, frameCount: 60, startMs: 4000 },
-      { kind: "transition", slideIndex: 3, fromSlideIndex: 2, transitionKind: "push", durationMs: 500, startFrame: 180, frameCount: 15, startMs: 6000 },
-      { kind: "slide", slideIndex: 3, durationMs: 1000, startFrame: 195, frameCount: 30, startMs: 6500 },
+      { kind: "transition", slideIndex: 3, fromSlideIndex: 2, transitionKind: "push", durationMs: 250, startFrame: 180, frameCount: 8, startMs: 6000 },
+      { kind: "slide", slideIndex: 3, durationMs: 1000, startFrame: 188, frameCount: 30, startMs: 6250 },
     ]);
     assertPartition(plan);
 
@@ -453,24 +454,32 @@ describe("planExport transitions", () => {
       localTimeMs: 0,
       progress: 0,
     });
-    expect(frameInfoAt(plan, 195)).toMatchObject({
+    const firstSlide3Frame = frameInfoAt(plan, 188);
+    expect(firstSlide3Frame).toMatchObject({
       segmentIndex: 4,
       kind: "slide",
       slideIndex: 3,
-      localTimeMs: 0,
-      progress: 0,
     });
+    expect(firstSlide3Frame?.localTimeMs).toBeCloseTo(
+      (188 * 1000) / 30 - 6250,
+      9,
+    );
+    expect(firstSlide3Frame?.progress).toBeCloseTo(
+      ((188 * 1000) / 30 - 6250) / 1000,
+      9,
+    );
   });
 
   test("transition duration precedence: explicit durationMs, speed mapping, default", () => {
-    expect(transitionDurationWith({ type: "fade", speed: "slow" })).toBe(2000);
-    expect(transitionDurationWith({ type: "fade", speed: "SLOW" })).toBe(2000);
-    expect(transitionDurationWith({ type: "fade", speed: " slow " })).toBe(2000);
-    expect(transitionDurationWith({ type: "fade", speed: "med" })).toBe(1000);
-    expect(transitionDurationWith({ type: "fade", speed: "medium" })).toBe(1000);
-    expect(transitionDurationWith({ type: "fade", speed: "MED" })).toBe(1000);
-    expect(transitionDurationWith({ type: "fade", speed: "fast" })).toBe(500);
-    expect(transitionDurationWith({ type: "fade", speed: "Fast" })).toBe(500);
+    // Calibrated speed defaults from COM pass 1: slow 800, med 500, fast 250.
+    expect(transitionDurationWith({ type: "fade", speed: "slow" })).toBe(800);
+    expect(transitionDurationWith({ type: "fade", speed: "SLOW" })).toBe(800);
+    expect(transitionDurationWith({ type: "fade", speed: " slow " })).toBe(800);
+    expect(transitionDurationWith({ type: "fade", speed: "med" })).toBe(500);
+    expect(transitionDurationWith({ type: "fade", speed: "medium" })).toBe(500);
+    expect(transitionDurationWith({ type: "fade", speed: "MED" })).toBe(500);
+    expect(transitionDurationWith({ type: "fade", speed: "fast" })).toBe(250);
+    expect(transitionDurationWith({ type: "fade", speed: "Fast" })).toBe(250);
 
     // Unknown/missing speed falls back to defaultTransitionDurationMs.
     expect(transitionDurationWith({ type: "fade", speed: "turbo" }, { defaultTransitionDurationMs: 750 })).toBe(750);
@@ -479,7 +488,7 @@ describe("planExport transitions", () => {
     expect(transitionDurationWith({ type: "fade", speed: "turbo" })).toBe(1000);
 
     // Speed mapping beats defaultTransitionDurationMs.
-    expect(transitionDurationWith({ type: "fade", speed: "slow" }, { defaultTransitionDurationMs: 750 })).toBe(2000);
+    expect(transitionDurationWith({ type: "fade", speed: "slow" }, { defaultTransitionDurationMs: 750 })).toBe(800);
 
     // Invalid defaultTransitionDurationMs falls back to 1000.
     for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -495,8 +504,8 @@ describe("planExport transitions", () => {
     expect(transitionDurationWith({ type: "fade", speed: "slow", durationMs: -5 })).toBeUndefined();
 
     // Non-finite durationMs is ignored in favor of speed / default.
-    expect(transitionDurationWith({ type: "fade", speed: "slow", durationMs: Number.NaN })).toBe(2000);
-    expect(transitionDurationWith({ type: "fade", speed: "slow", durationMs: Number.POSITIVE_INFINITY })).toBe(2000);
+    expect(transitionDurationWith({ type: "fade", speed: "slow", durationMs: Number.NaN })).toBe(800);
+    expect(transitionDurationWith({ type: "fade", speed: "slow", durationMs: Number.POSITIVE_INFINITY })).toBe(800);
     expect(transitionDurationWith({ type: "fade", durationMs: Number.NaN }, { defaultTransitionDurationMs: 750 })).toBe(750);
   });
 
@@ -548,7 +557,7 @@ describe("planExport transitions", () => {
       ["cut", 4, 5],
       ["cube", 5, 6],
     ]);
-    expect(transitions.map((s) => s.durationMs)).toEqual([1000, 1000, 1000, 1000, 1000]);
+    expect(transitions.map((s) => s.durationMs)).toEqual([1000, 1000, 1000, 1000, 500]);
     assertPartition(plan);
 
     // "cut" is an explicit transition kind, not a missing transition.
@@ -614,7 +623,7 @@ describe("planExport frame rounding", () => {
     ];
     for (const fps of [24, 25, 29.97, 30, 60]) {
       const plan = planExport(scenes, { fps });
-      expect(plan.totalDurationMs).toBe(1100 + 500 + 1300 + 333 + 700);
+      expect(plan.totalDurationMs).toBe(1100 + 250 + 1300 + 333 + 700);
       assertPartition(plan);
       const last = plan.segments[plan.segments.length - 1]!;
       expect(last.startFrame + last.frameCount).toBe(plan.totalFrames);

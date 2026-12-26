@@ -8,13 +8,20 @@ import {
 } from "../src/render/canvas2d-transition.ts";
 import type { SceneTransition } from "../src/scene/types.ts";
 import {
+  FADE_BLEND_GAMMA,
   TIER0_KINDS,
   TIER1_KINDS,
   TIER2_KINDS,
   TIER3_KINDS,
+  TRANSITION_SPEED_DURATIONS,
+  WIPE_FEATHER_FULL_WIDTH_RATIO,
   classifyTransition,
   describeTransition,
+  fadeGammaBlendChannel,
   normalizeTransitionKind,
+  resolveTransitionSpeedDurationMs,
+  transitionEasedProgress,
+  transitionEasing,
 } from "../src/transition/describe.ts";
 import type {
   TransitionDescriptor,
@@ -38,6 +45,7 @@ interface RecordedCall {
   composite: string;
   matrix: Matrix;
   clipDepth: number;
+  fillStyle: unknown;
 }
 
 interface MockSnapshot {
@@ -45,16 +53,33 @@ interface MockSnapshot {
   composite: string;
   matrix: Matrix;
   clipDepth: number;
+  fillStyle: unknown;
 }
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
+class MockGradient {
+  readonly stops: Array<{ offset: number; color: string }> = [];
+  constructor(
+    readonly x0: number,
+    readonly y0: number,
+    readonly x1: number,
+    readonly y1: number,
+  ) {}
+
+  addColorStop(offset: number, color: string): void {
+    this.stops.push({ offset, color });
+  }
+}
+
 class MockCtx {
   globalAlpha = 1;
   globalCompositeOperation = "source-over";
+  fillStyle: unknown = "#000000";
   matrix: Matrix = [...IDENTITY];
   clipDepth = 0;
   calls: RecordedCall[] = [];
+  gradients: MockGradient[] = [];
   #stack: MockSnapshot[] = [];
 
   get depth(): number {
@@ -69,6 +94,7 @@ class MockCtx {
       composite: this.globalCompositeOperation,
       matrix: [...this.matrix],
       clipDepth: this.clipDepth,
+      fillStyle: this.fillStyle,
     });
   }
 
@@ -78,6 +104,7 @@ class MockCtx {
       composite: this.globalCompositeOperation,
       matrix: [...this.matrix],
       clipDepth: this.clipDepth,
+      fillStyle: this.fillStyle,
     });
     this.#record("save", []);
   }
@@ -89,6 +116,7 @@ class MockCtx {
       this.globalCompositeOperation = state.composite;
       this.matrix = state.matrix;
       this.clipDepth = state.clipDepth;
+      this.fillStyle = state.fillStyle;
     }
     this.#record("restore", []);
   }
@@ -136,6 +164,20 @@ class MockCtx {
   }
   drawImage(...args: unknown[]): void {
     this.#record("drawImage", args);
+  }
+  createLinearGradient(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): MockGradient {
+    const gradient = new MockGradient(x0, y0, x1, y1);
+    this.gradients.push(gradient);
+    this.#record("createLinearGradient", [x0, y0, x1, y1]);
+    return gradient;
+  }
+  fillRect(x: number, y: number, w: number, h: number): void {
+    this.#record("fillRect", [x, y, w, h]);
   }
   /** Test-only marker emitted by draw-callback frame sources. */
   mark(label: string): void {
@@ -273,8 +315,6 @@ describe("classifyTransition / normalizeTransitionKind", () => {
         "randomBar",
         "randomBars",
         "blinds",
-        "checker",
-        "checkerboard",
         "dissolve",
         "shape",
         "circle",
@@ -306,6 +346,8 @@ describe("classifyTransition / normalizeTransitionKind", () => {
         "airplane",
         "origami",
         "prestige",
+        "checker",
+        "checkerboard",
       ],
       2,
     ],
@@ -348,6 +390,9 @@ describe("classifyTransition / normalizeTransitionKind", () => {
     expect(TIER1_KINDS.has("pan")).toBe(true);
     expect(TIER2_KINDS.has("ferriswheel")).toBe(true);
     expect(TIER2_KINDS.has("cube")).toBe(true);
+    // COM pass 1: checker is a 3D tile-flip, not a flat 2D mask.
+    expect(TIER0_KINDS.has("checker")).toBe(false);
+    expect(TIER2_KINDS.has("checker")).toBe(true);
     expect(TIER3_KINDS.has("pagecurl")).toBe(true);
     expect(TIER3_KINDS.has("fallover")).toBe(true);
     expect(TIER0_KINDS.has("fade")).toBe(true);
@@ -383,7 +428,7 @@ describe("classifyTransition / normalizeTransitionKind", () => {
 
     expect(classifyTransition("random-bars")).toBe(0);
     expect(classifyTransition("ferris wheel")).toBe(2);
-    expect(classifyTransition("checker-board")).toBe(0);
+    expect(classifyTransition("checker-board")).toBe(2);
   });
 
   test("unknown and empty names conservatively classify as Tier 0", () => {
@@ -489,7 +534,7 @@ describe("describeTransition", () => {
     });
     expect(describeTransition({ type: "checkerboard" })).toEqual({
       kind: "checker",
-      tier: 0,
+      tier: 2,
     });
     expect(describeTransition({ type: "pull", raw: { dir: "l" } })).toEqual({
       kind: "uncover",
@@ -511,6 +556,127 @@ describe("describeTransition", () => {
     expect(descriptor?.durationMs).toBeUndefined();
     expect(descriptor?.raw).toBeUndefined();
   });
+
+  test("speed defaults populate durationMs when no explicit p14:dur", () => {
+    expect(TRANSITION_SPEED_DURATIONS).toEqual({
+      slow: 800,
+      med: 500,
+      fast: 250,
+    });
+    expect(describeTransition({ type: "push", speed: "slow" })).toEqual({
+      kind: "push",
+      tier: 0,
+      speed: "slow",
+      durationMs: 800,
+    });
+    expect(describeTransition({ type: "fade", speed: "slow" })?.durationMs).toBe(800);
+    expect(describeTransition({ type: "fade", speed: "MED" })?.durationMs).toBe(500);
+    expect(describeTransition({ type: "fade", speed: "medium" })?.durationMs).toBe(500);
+    expect(describeTransition({ type: "fade", speed: " Fast " })?.durationMs).toBe(250);
+
+    // Explicit p14:dur / durationMs wins over speed, including 0.
+    expect(
+      describeTransition({ type: "fade", speed: "slow", durationMs: 700 })
+        ?.durationMs,
+    ).toBe(700);
+    expect(
+      describeTransition({ type: "fade", speed: "slow", durationMs: 0 })
+        ?.durationMs,
+    ).toBe(0);
+    expect(
+      describeTransition({
+        type: "fade",
+        speed: "slow",
+        raw: { "p14:dur": "1234" },
+      }),
+    ).toEqual({
+      kind: "fade",
+      tier: 0,
+      speed: "slow",
+      durationMs: 1234,
+      raw: { "p14:dur": "1234" },
+    });
+    expect(
+      describeTransition({ type: "fade", raw: { dur: "45" } })?.durationMs,
+    ).toBe(45);
+
+    // Unknown / missing speed omits durationMs (export planner fallback works).
+    expect(describeTransition({ type: "fade", speed: "turbo" })).toEqual({
+      kind: "fade",
+      tier: 0,
+      speed: "turbo",
+    });
+    expect(describeTransition({ type: "fade" })?.durationMs).toBeUndefined();
+    expect(describeTransition({ type: "fade", durationMs: Number.NaN, speed: "fast" }))
+      .toEqual({
+        kind: "fade",
+        tier: 0,
+        speed: "fast",
+        durationMs: 250,
+      });
+    expect(resolveTransitionSpeedDurationMs("slow")).toBe(800);
+    expect(resolveTransitionSpeedDurationMs("medium")).toBe(500);
+    expect(resolveTransitionSpeedDurationMs("fast")).toBe(250);
+    expect(resolveTransitionSpeedDurationMs("turbo")).toBeUndefined();
+    expect(resolveTransitionSpeedDurationMs(undefined)).toBeUndefined();
+  });
+});
+
+describe("transition calibration helpers", () => {
+  test("easing: smoothstep for fade/push, linear for wipe/cut and others", () => {
+    expect(transitionEasing("fade")).toBe("smoothstep");
+    expect(transitionEasing("Cross-Fade")).toBe("smoothstep");
+    expect(transitionEasing("p14:push")).toBe("smoothstep");
+    expect(transitionEasing("wipe")).toBe("linear");
+    expect(transitionEasing("cut")).toBe("linear");
+    expect(transitionEasing("split")).toBe("linear");
+
+    // smoothstep(p) = p^2 (3 - 2p); exact endpoints and midpoint.
+    expect(transitionEasedProgress("fade", 0)).toBe(0);
+    expect(transitionEasedProgress("fade", 0.25)).toBeCloseTo(0.15625, 12);
+    expect(transitionEasedProgress("fade", 0.5)).toBe(0.5);
+    expect(transitionEasedProgress("fade", 0.75)).toBeCloseTo(0.84375, 12);
+    expect(transitionEasedProgress("fade", 1)).toBe(1);
+    expect(transitionEasedProgress("push", 0.25)).toBeCloseTo(0.15625, 12);
+    for (const kind of ["wipe", "cut", "split", "cover", "uncover"]) {
+      for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+        expect(transitionEasedProgress(kind, p)).toBe(p);
+      }
+    }
+    // Non-finite / out-of-range values clamp like the renderer.
+    expect(transitionEasedProgress("fade", Number.NaN)).toBe(0);
+    expect(transitionEasedProgress("fade", -1)).toBe(0);
+    expect(transitionEasedProgress("fade", 2)).toBe(1);
+    expect(transitionEasedProgress("wipe", Number.POSITIVE_INFINITY)).toBe(0);
+  });
+
+  test("wipe feather constant and fade gamma blend helper", () => {
+    expect(WIPE_FEATHER_FULL_WIDTH_RATIO).toBe(0.59);
+    // Linear ramp 10-90% feather ~= 0.8 * full width = 47.2% of slide.
+    expect(WIPE_FEATHER_FULL_WIDTH_RATIO * 0.8).toBeCloseTo(0.472, 6);
+
+    expect(FADE_BLEND_GAMMA).toBeCloseTo(1.6, 12);
+    // gamma = 1 is the linear sRGB crossfade.
+    expect(fadeGammaBlendChannel(0.2, 0.8, 0.25, 1)).toBeCloseTo(0.35, 12);
+    // Endpoints exact and clamped.
+    expect(fadeGammaBlendChannel(0.2, 0.8, 0)).toBe(0.2);
+    expect(fadeGammaBlendChannel(0.2, 0.8, 1)).toBe(0.8);
+    expect(fadeGammaBlendChannel(-1, 2, 0.5)).toBeCloseTo(
+      Math.pow(0.5, 1 / 1.6),
+      12,
+    );
+    // At p = 0.5 gamma 1.6 gives a brighter midpoint than linear sRGB.
+    const linearMid = fadeGammaBlendChannel(0.2, 0.8, 0.5, 1);
+    const gammaMid = fadeGammaBlendChannel(0.2, 0.8, 0.5);
+    expect(gammaMid).toBeGreaterThan(linearMid);
+    expect(gammaMid).toBeCloseTo(
+      Math.pow(0.5 * Math.pow(0.2, 1.6) + 0.5 * Math.pow(0.8, 1.6), 1 / 1.6),
+      12,
+    );
+    // Non-finite progress behaves like 0; invalid gamma falls back to linear.
+    expect(fadeGammaBlendChannel(0.2, 0.8, Number.NaN)).toBe(0.2);
+    expect(fadeGammaBlendChannel(0.2, 0.8, 0.5, 0)).toBe(linearMid);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -526,7 +692,6 @@ const TIER0_RENDER_KINDS: readonly string[] = [
   "cover",
   "uncover",
   "blinds",
-  "checker",
   "randombar",
   "dissolve",
   "shape",
@@ -580,6 +745,12 @@ describe("Tier 0 effects: endpoints, determinism and state", () => {
           expect(drawn.length).toBeGreaterThanOrEqual(2);
           expect(drawn[0]).toBe(TO_IMAGE);
           expect(drawn[drawn.length - 1]).toBe(FROM_IMAGE);
+        } else if (kind === "wipe") {
+          // Incoming is masked by the soft gradient, then outgoing is put
+          // back underneath with destination-over.
+          expect(drawn.length).toBeGreaterThanOrEqual(2);
+          expect(drawn[0]).toBe(TO_IMAGE);
+          expect(drawn[drawn.length - 1]).toBe(FROM_IMAGE);
         } else {
           expect(drawn.length).toBeGreaterThanOrEqual(2);
           expect(drawn[0]).toBe(FROM_IMAGE);
@@ -609,6 +780,11 @@ describe("Tier 0 effects: endpoints, determinism and state", () => {
           expect(painted).toContain("to");
           expect(painted[0]).toBe("to");
           expect(painted[painted.length - 1]).toBe("from");
+        } else if (kind === "wipe") {
+          expect(painted).toContain("from");
+          expect(painted).toContain("to");
+          expect(painted[0]).toBe("to");
+          expect(painted[painted.length - 1]).toBe("from");
         } else {
           expect(painted).toContain("from");
           expect(painted).toContain("to");
@@ -631,10 +807,12 @@ describe("Tier 0 effects: endpoints, determinism and state", () => {
       exact: true,
       usedKind: "randombar",
     });
-    expect(run(makeRequest("checkerBoard", 0.5)).result).toEqual({
-      exact: true,
-      usedKind: "checker",
-    });
+    const checker = run(makeRequest("checkerBoard", 0.5)).result;
+    expect(checker.exact).toBe(false);
+    expect(checker.usedKind).toBe("fade");
+    expect(checker.warning).toContain("checkerBoard");
+    expect(checker.warning).toContain("tier 2");
+    expect(checker.warning).toContain("falling back");
     expect(run(makeRequest("p14:PUSH", 0.5)).result).toEqual({
       exact: true,
       usedKind: "push",
@@ -667,14 +845,24 @@ describe("Tier 0 effect details", () => {
     expect(images(ctx)).toEqual([FROM_IMAGE, TO_IMAGE]);
     const alphas = callsOf(ctx, "drawImage").map((call) => call.alpha);
     expectClose(alphas[0], 0.8);
-    expectClose(alphas[1], 0.8 * 0.25);
+    // fade uses calibrated smoothstep easing: p=0.25 -> 0.15625.
+    expectClose(alphas[1], 0.8 * 0.15625);
     expectClean(ctx, 0.8);
 
     const mid = run(makeRequest("fade", 0.5));
     expect(callsOf(mid.ctx, "drawImage").map((c) => c.alpha)).toEqual([1, 0.5]);
 
     const late = run(makeRequest("fade", 0.75));
-    expect(callsOf(late.ctx, "drawImage").map((c) => c.alpha)).toEqual([1, 0.75]);
+    // smoothstep(0.75) = 0.84375.
+    const lateAlphas = callsOf(late.ctx, "drawImage").map((c) => c.alpha);
+    expectClose(lateAlphas[1], 0.84375);
+
+    // Eased blend weight is strictly between endpoints at p=0.25 (not 0.25).
+    const early = run(makeRequest("fade", 0.25));
+    expectClose(
+      callsOf(early.ctx, "drawImage")[1]!.alpha,
+      0.15625,
+    );
 
     // No clip/translate is needed for a crossfade.
     expect(callsOf(mid.ctx, "clip").length).toBe(0);
@@ -688,13 +876,13 @@ describe("Tier 0 effect details", () => {
     expect(images(run(makeRequest("cut", 0.75)).ctx)).toEqual([TO_IMAGE]);
   });
 
-  test("push translates from out and to in along dir l/r/u/d", () => {
-    // At progress 0.25 with W=960, H=540.
+  test("push translates from out and to in along dir l/r/u/d (smoothstep)", () => {
+    // At progress 0.25 -> smoothstep = 0.15625; W=960, H=540.
     const cases: Array<[string, number, number, number, number]> = [
-      ["l", -240, 0, 720, 0],
-      ["r", 240, 0, -720, 0],
-      ["u", 0, -135, 0, 405],
-      ["d", 0, 135, 0, -405],
+      ["l", -150, 0, 810, 0],
+      ["r", 150, 0, -810, 0],
+      ["u", 0, -84.375, 0, 455.625],
+      ["d", 0, 84.375, 0, -455.625],
     ];
     for (const [dir, fdx, fdy, tdx, tdy] of cases) {
       const ctx = new MockCtx();
@@ -715,32 +903,83 @@ describe("Tier 0 effect details", () => {
 
     // Word directions work, including via descriptor.direction.
     const right = run(makeRequest("push", 0.25, { direction: "Right" }));
-    expectClose(callsOf(right.ctx, "drawImage")[0]!.matrix[4], 240);
+    expectClose(callsOf(right.ctx, "drawImage")[0]!.matrix[4], 150);
     const up = run(makeRequest("push", 0.25, { raw: { dir: "up" } }));
-    expectClose(callsOf(up.ctx, "drawImage")[1]!.matrix[5], 405);
+    expectClose(callsOf(up.ctx, "drawImage")[1]!.matrix[5], 455.625);
+
+    // Midpoint smoothstep(0.5) = 0.5 keeps the geometric midpoint.
+    const mid = run(makeRequest("push", 0.5, { raw: { dir: "l" } }));
+    expectClose(callsOf(mid.ctx, "drawImage")[0]!.matrix[4], -480);
+    expectClose(callsOf(mid.ctx, "drawImage")[1]!.matrix[4], 480);
   });
 
-  test("wipe clips the incoming slide to the reveal rect", () => {
-    const cases: Array<[string, number[]]> = [
-      ["l", [720, 0, 240, 540]],
-      ["r", [0, 0, 240, 540]],
-      ["u", [0, 405, 960, 135]],
-      ["d", [0, 0, 960, 135]],
+  test("wipe masks the incoming slide with a soft translating linear gradient", () => {
+    // W=960, H=540, feather ratio 0.59 -> horizontal ramp 566.4, vertical 318.6.
+    // At p=0.25: start = axis - 0.25 * (axis + feather).
+    const cases: Array<
+      [string, [number, number, number, number]]
+    > = [
+      ["l", [578.4, 0, 1144.8, 0]],
+      ["r", [381.6, 0, -184.8, 0]],
+      ["u", [0, 325.35, 0, 643.95]],
+      ["d", [0, 214.65, 0, -103.95]],
     ];
     for (const [dir, expected] of cases) {
       const ctx = new MockCtx();
       const r = run(makeRequest("wipe", 0.25, { raw: { dir } }), undefined, ctx);
       expect(r.result).toEqual({ exact: true, usedKind: "wipe" });
-      expect(rectArgs(ctx)).toEqual([expected]);
-      expect(images(ctx)).toEqual([FROM_IMAGE, TO_IMAGE]);
+      // Clip keeps the destination-in mask inside the logical slide rect.
+      expect(rectArgs(ctx)).toEqual([[0, 0, 960, 540]]);
       expect(callsOf(ctx, "clip").length).toBe(1);
+      // Incoming first (masked destination-in), outgoing restored underneath.
+      expect(images(ctx)).toEqual([TO_IMAGE, FROM_IMAGE]);
       const drawCalls = callsOf(ctx, "drawImage");
-      // Incoming frame is drawn inside the clip.
+      expect(drawCalls[0]!.clipDepth).toBe(1);
+      expect(drawCalls[0]!.composite).toBe("source-over");
+      expect(drawCalls[0]!.alpha).toBe(1);
       expect(drawCalls[1]!.clipDepth).toBe(1);
+      expect(drawCalls[1]!.composite).toBe("destination-over");
+      expect(drawCalls[1]!.alpha).toBe(1);
+
+      expect(callsOf(ctx, "createLinearGradient").length).toBe(1);
+      const gradient = ctx.gradients[0]!;
+      expectClose(gradient.x0, expected[0]);
+      expectClose(gradient.y0, expected[1]);
+      expectClose(gradient.x1, expected[2]);
+      expectClose(gradient.y1, expected[3]);
+      expect(gradient.stops).toEqual([
+        { offset: 0, color: "rgba(0,0,0,0)" },
+        { offset: 1, color: "rgba(0,0,0,1)" },
+      ]);
+      const fills = callsOf(ctx, "fillRect");
+      expect(fills.length).toBe(1);
+      expect(fills[0]!.args).toEqual([0, 0, 960, 540]);
+      expect(fills[0]!.fillStyle).toBe(gradient);
       expectClean(ctx);
     }
+
+    // Default direction is l (reveal right -> left); words work too.
     const word = run(makeRequest("wipe", 0.25, { direction: "left" }));
-    expect(rectArgs(word.ctx)).toEqual([[720, 0, 240, 540]]);
+    expectClose(word.ctx.gradients[0]!.x0, 578.4);
+    const def = run(makeRequest("wipe", 0.25));
+    expectClose(def.ctx.gradients[0]!.x0, 578.4);
+
+    // At p=0.5 the ramp is centered on the slide (start 196.8 -> end 763.2).
+    const mid = run(makeRequest("wipe", 0.5));
+    const midGrad = mid.ctx.gradients[0]!;
+    expectClose(midGrad.x0, 196.8);
+    expectClose(midGrad.x1, 763.2);
+    expectClose((midGrad.x0 + midGrad.x1) / 2, 480);
+
+    // Caller alpha is applied once to the composed frame as a group.
+    const ctx = new MockCtx();
+    ctx.globalAlpha = 0.8;
+    run(makeRequest("wipe", 0.25, { raw: { dir: "l" } }), undefined, ctx);
+    const alphaFills = callsOf(ctx, "fillRect");
+    expect(alphaFills.length).toBe(2);
+    expect(alphaFills[1]!.fillStyle).toBe("rgba(0,0,0,0.8)");
+    expect(alphaFills[1]!.composite).toBe("destination-in");
+    expectClean(ctx, 0.8);
   });
 
   test("split handles orient/dir combinations", () => {
@@ -867,29 +1106,23 @@ describe("Tier 0 effect details", () => {
     expect(rectArgs(mid.ctx)[0]).toEqual([0, 22.5, 960, 45]);
   });
 
-  test("checker reveals a deterministic staggered grid and respects orientation", () => {
-    const a = run(makeRequest("checker", 0.25, { raw: { dir: "horz" } }));
-    const b = run(makeRequest("checker", 0.25, { raw: { dir: "horz" } }));
-    expect(a.ctx.calls).toEqual(b.ctx.calls);
-    const rects25 = rectArgs(a.ctx);
-    expect(rects25.length).toBeGreaterThan(0);
-    expect(rects25.length).toBeLessThan(48);
-    expect(images(a.ctx)).toEqual([FROM_IMAGE, TO_IMAGE]);
-    expect(callsOf(a.ctx, "clip").length).toBe(1);
-    expectClean(a.ctx);
-
-    const rects50 = rectArgs(run(makeRequest("checker", 0.5, { raw: { dir: "horz" } })).ctx);
-    const rects75 = rectArgs(run(makeRequest("checker", 0.75, { raw: { dir: "horz" } })).ctx);
-    expect(rects50.length).toBeGreaterThan(rects25.length);
-    expect(rects75.length).toBeGreaterThan(rects50.length);
-
-    const vert = run(makeRequest("checker", 0.25, { raw: { dir: "vert" } }));
-    expect(rectArgs(vert.ctx)).not.toEqual(rects25);
-    expect(rectArgs(vert.ctx).length).toBe(rects25.length);
-
-    // Default dir = horz.
-    const def = run(makeRequest("checker", 0.25));
-    expect(rectArgs(def.ctx)).toEqual(rects25);
+  test("checker is Tier 2 (3D tile flip) and falls back to eased fade", () => {
+    for (const name of ["checker", "checkerBoard", "checkerboard"]) {
+      const res = run(makeRequest(name, 0.25));
+      expect(res.result.exact).toBe(false);
+      expect(res.result.usedKind).toBe("fade");
+      expect(res.result.warning).toContain(name);
+      expect(res.result.warning).toContain("tier 2");
+      expect(res.result.warning).toContain("maxTier 0");
+      expect(res.result.warning).toContain("falling back");
+      // Fallback fade uses calibrated smoothstep easing (0.25 -> 0.15625).
+      const draws = callsOf(res.ctx, "drawImage");
+      expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
+      expectClose(draws[1]!.alpha, 0.15625);
+      expect(callsOf(res.ctx, "clip").length).toBe(0);
+      expectClean(res.ctx);
+    }
+    expect(CANVAS2D_SUPPORTED_KINDS).not.toContain("checker");
   });
 
   test("random bars use a fixed pseudo-random order", () => {
@@ -1075,6 +1308,7 @@ describe("Tier 0 effect details", () => {
 describe("fallback policy", () => {
   const fallbackKinds: Array<[string, TransitionTier, string]> = [
     ["morph", 1, "morph"],
+    ["checker", 2, "checker"],
     ["flip", 1, "flip"],
     ["pan", 1, "pan"],
     ["cube", 2, "cube"],
@@ -1104,7 +1338,8 @@ describe("fallback policy", () => {
       // Renders the same crossfade as "fade".
       const draws = callsOf(mid.ctx, "drawImage");
       expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-      expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
+      // Fallback fade uses the calibrated smoothstep easing (0.25 -> 0.15625).
+      expect(draws.map((c) => c.alpha)).toEqual([1, 0.15625]);
       expect(callsOf(mid.ctx, "clip").length).toBe(0);
       expectClean(mid.ctx);
 
@@ -1183,7 +1418,7 @@ describe("capabilities negotiation", () => {
     expect(r.result.warning).toContain("fade");
     const draws = callsOf(r.ctx, "drawImage");
     expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-    expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
+    expect(draws.map((c) => c.alpha)).toEqual([1, 0.15625]);
     expect(callsOf(r.ctx, "translate").length).toBe(0);
     expectClean(r.ctx);
   });
@@ -1223,7 +1458,7 @@ describe("capabilities negotiation", () => {
     expect(r.result.warning).toContain("fade");
     const draws = callsOf(r.ctx, "drawImage");
     expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-    expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
+    expect(draws.map((c) => c.alpha)).toEqual([1, 0.15625]);
     expectClean(r.ctx);
   });
 
