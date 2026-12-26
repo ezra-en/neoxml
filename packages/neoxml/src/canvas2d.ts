@@ -3,5 +3,6 @@
 // platform-agnostic and DOM-free at import time.
 export * from "./render/canvas2d.ts";
 export * from "./render/canvas2d-transition.ts";
+export * from "./export/canvas2d-export.ts";
 export * from "./render/images.ts";
 export * from "./layout/measure.ts";

@@ -13,6 +13,7 @@ export * from "./animation/easing.ts";
 export * from "./animation/parse.ts";
 export * from "./animation/player.ts";
 export * from "./media/media.ts";
+export * from "./export/plan.ts";
 export * from "./animation/sample.ts";
 export * from "./transition/types.ts";
 export * from "./transition/morph.ts";
