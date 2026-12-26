@@ -9,8 +9,8 @@
   },
   "width": 1280,
   "height": 720,
-  "capturedAt": "2026-12-26T19:37:26.486Z",
-  "analyzedAt": "2026-12-26T19:38:19.104Z",
+  "capturedAt": "2026-12-26T20:20:32.730Z",
+  "analyzedAt": "2026-12-26T20:20:33.907Z",
   "powerpoint": {
     "version": "16.0",
     "build": "20326"
@@ -35,7 +35,7 @@
       "rmse": 2.648296917360287,
       "maxAbsDiff": 31,
       "changedRatio": 0.01455078125,
-      "renderMs": 1.1,
+      "renderMs": 1.3,
       "ourBytes": 21671,
       "comBytes": 1856,
       "nodeCount": 8,
@@ -97,7 +97,7 @@
       "rmse": 2.648296917360287,
       "maxAbsDiff": 31,
       "changedRatio": 0.01455078125,
-      "renderMs": 0.4,
+      "renderMs": 0.6,
       "ourBytes": 21671,
       "comBytes": 1856,
       "nodeCount": 8,
@@ -115,6 +115,7 @@
         "kind": "push",
         "tier": 0,
         "speed": "slow",
+        "durationMs": 800,
         "direction": "u",
         "raw": {
           "dir": "u"
@@ -146,7 +147,8 @@
       "transitionDescriptor": {
         "kind": "wipe",
         "tier": 0,
-        "speed": "slow"
+        "speed": "slow",
+        "durationMs": 800
       },
       "mismatchPixels": 13410,
       "mismatchRatio": 0.01455078125,
@@ -157,7 +159,7 @@
       "rmse": 2.648296917360287,
       "maxAbsDiff": 31,
       "changedRatio": 0.01455078125,
-      "renderMs": 0.5,
+      "renderMs": 0.4,
       "ourBytes": 21671,
       "comBytes": 1856,
       "nodeCount": 8,

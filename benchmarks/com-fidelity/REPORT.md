@@ -1,4 +1,6 @@
-# PowerPoint COM fidelity calibration — pass 1
+# PowerPoint COM fidelity calibration - pass 1
+
+> Pass 2 (post-calibration re-run, 2026-12-27): [`REPORT-pass2.md`](./REPORT-pass2.md).
 
 **Scope**: compare desktop PowerPoint COM output (`Slide.Export` PNGs + `CreateVideo` MP4
 frames) with neoxml's Canvas2D renderer, animation sampler and transition compositors on

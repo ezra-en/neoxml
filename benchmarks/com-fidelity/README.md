@@ -5,7 +5,8 @@ Reproducible calibration pass comparing **desktop PowerPoint COM reference outpu
 sampler and transition compositors**, rendered in headless Chromium at the same pixel
 size and time grid.
 
-See [`REPORT.md`](./REPORT.md) for the findings, numbers and calibration recommendations.
+See [`REPORT.md`](./REPORT.md) for pass 1 findings and calibration recommendations, and
+[`REPORT-pass2.md`](./REPORT-pass2.md) for the post-calibration re-run and before/after numbers.
 
 ## Layout
 

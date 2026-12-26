@@ -223,7 +223,7 @@ The dev harness in `apps/harness` can still score any deck you supply:
 - **Reading and layout:** PresentationML model, theme/master/layout inheritance, rich text layout, tables, images, groups.
 - **Rendering:** Canvas2D backend; basic ChartML (bar/column, line, area, pie, doughnut, scatter from cached values) and SmartArt diagrams (via pre-rendered drawing parts).
 - **Animation & transitions:** full `p:timing` timeline parser, deterministic `sampleSlideAt`, `AnimationPlayer` state machine, 2D transition compositor, vector Morph sampler, WebGL2 shader pack (`cube`, `flip`, `doors`, `gallery`, `rotate`, `orbit`, `ripple`, `vortex`, …) with capability fallback; slide/URL hyperlinks and actions metadata.
-- **Media & export:** embedded video/audio extraction + `mediaAt` + `neoxml/media-dom` store; fixed-fps `planExport` + Canvas2D `renderExportFrame`; PowerPoint COM calibration pass 1 in [`benchmarks/com-fidelity/REPORT.md`](./benchmarks/com-fidelity/REPORT.md). See [`docs/transitions.md`](./docs/transitions.md).
+- **Media & export:** embedded video/audio extraction + `mediaAt` + `neoxml/media-dom` store; fixed-fps `planExport` + Canvas2D `renderExportFrame`; PowerPoint COM calibration passes 1-2 in [`benchmarks/com-fidelity/REPORT.md`](./benchmarks/com-fidelity/REPORT.md) and [`REPORT-pass2.md`](./benchmarks/com-fidelity/REPORT-pass2.md). See [`docs/transitions.md`](./docs/transitions.md).
 - **Editing:** transform edits on top-level shapes, hit-testing, undo/redo, save.
 
 **Not yet**

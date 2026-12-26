@@ -3,8 +3,8 @@
   "label": "Open XML SDK animation.pptx (2 slides, 4:3)",
   "deck": "benchmarks/fixtures/vendored/openxml-sdk/animation.pptx",
   "deckSha256": "b81bda36d34258d78329187df6beb99d12bba5a3bd25e7a51506ede016a72191",
-  "capturedAt": "2026-12-26T19:36:15.182Z",
-  "analyzedAt": "2026-12-26T19:38:18.207Z",
+  "capturedAt": "2026-12-26T20:19:49.041Z",
+  "analyzedAt": "2026-12-26T20:20:02.985Z",
   "powerpoint": {
     "version": "16.0",
     "build": "20326"
@@ -73,7 +73,7 @@
   "checker": {
     "declared": {
       "kind": "checker",
-      "tier": 0,
+      "tier": 2,
       "speed": "slow",
       "durationMs": 2799
     },
@@ -90,10 +90,10 @@
         "t": 2.267,
         "target": 0.25,
         "pTime": 0.2322,
-        "mismatchRatio": 0.09539,
-        "structuralRatio": 0.09534,
-        "mae": 20.282,
-        "rmse": 69.62,
+        "mismatchRatio": 0.19694,
+        "structuralRatio": 0.19495,
+        "mae": 26,
+        "rmse": 70.583,
         "bestFit": {
           "p": 0,
           "mae": 19.952,
@@ -106,10 +106,10 @@
         "t": 2.5,
         "target": 0.5,
         "pTime": 0.4822,
-        "mismatchRatio": 0.4816,
-        "structuralRatio": 0.48116,
-        "mae": 112.667,
-        "rmse": 165.353,
+        "mismatchRatio": 0.5143,
+        "structuralRatio": 0.51318,
+        "mae": 101.54,
+        "rmse": 150.076,
         "bestFit": {
           "p": 1,
           "mae": 93.045,
@@ -122,14 +122,14 @@
         "t": 2.733,
         "target": 0.75,
         "pTime": 0.7322,
-        "mismatchRatio": 0.25666,
-        "structuralRatio": 0.24884,
-        "mae": 46.341,
-        "rmse": 96.233,
+        "mismatchRatio": 0.20432,
+        "structuralRatio": 0.1975,
+        "mae": 23.745,
+        "rmse": 63.979,
         "bestFit": {
-          "p": 1,
-          "mae": 20.972,
-          "mismatchRatio": 0.13888
+          "p": 0.9,
+          "mae": 20.638,
+          "mismatchRatio": 0.1297
         },
         "declaredP14DurProgress": 0.2441
       }

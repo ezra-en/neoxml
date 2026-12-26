@@ -9,8 +9,8 @@
   },
   "width": 960,
   "height": 720,
-  "capturedAt": "2026-12-26T19:36:15.182Z",
-  "analyzedAt": "2026-12-26T19:38:08.173Z",
+  "capturedAt": "2026-12-26T20:19:49.041Z",
+  "analyzedAt": "2026-12-26T20:19:51.135Z",
   "powerpoint": {
     "version": "16.0",
     "build": "20326"
@@ -35,7 +35,7 @@
       "rmse": 3.025095891118654,
       "maxAbsDiff": 228,
       "changedRatio": 0.0012905092592592593,
-      "renderMs": 0.8,
+      "renderMs": 1.4,
       "ourBytes": 21444,
       "comBytes": 2316,
       "nodeCount": 2,
@@ -53,7 +53,7 @@
       "transition": "checker",
       "transitionDescriptor": {
         "kind": "checker",
-        "tier": 0,
+        "tier": 2,
         "speed": "slow",
         "durationMs": 2799
       },
@@ -66,7 +66,7 @@
       "rmse": 6.41075015081246,
       "maxAbsDiff": 228,
       "changedRatio": 0.023407118055555554,
-      "renderMs": 0.5,
+      "renderMs": 0.9,
       "ourBytes": 395188,
       "comBytes": 415254,
       "nodeCount": 2,

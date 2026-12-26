@@ -3,8 +3,8 @@
   "label": "neoxml transitions.pptx (5 slides, 16:9: morph/fade/push/wipe)",
   "deck": "packages/neoxml/test/fixtures/transitions.pptx",
   "deckSha256": "190e1458597de6dca20b22d4a2685cd186626c9e99d50ab27346337c0c5d4c35",
-  "capturedAt": "2026-12-26T19:37:26.486Z",
-  "analyzedAt": "2026-12-26T19:38:36.065Z",
+  "capturedAt": "2026-12-26T20:20:32.730Z",
+  "analyzedAt": "2026-12-26T20:22:31.156Z",
   "powerpoint": {
     "version": "16.0",
     "build": "20326"
@@ -224,28 +224,28 @@
         "ourMorphAlphas": [
           {
             "p": 0.1,
-            "aOut": 0.8961,
-            "aIn": 0.0525
+            "aOut": 0.6688,
+            "aIn": 0.0245
           },
           {
             "p": 0.25,
-            "aOut": 0.5978,
-            "aIn": 0.2037
+            "aOut": 0.0674,
+            "aIn": 0.0561
           },
           {
             "p": 0.5,
-            "aOut": 0.2438,
-            "aIn": 0.5013
+            "aOut": 0.0082,
+            "aIn": 0.0393
           },
           {
             "p": 0.75,
-            "aOut": 0.094,
-            "aIn": 0.8439
+            "aOut": 0.072,
+            "aIn": 0.7595
           },
           {
             "p": 0.9,
-            "aOut": 0.0791,
-            "aIn": 0.9714
+            "aOut": 0.0786,
+            "aIn": 0.9618
           }
         ]
       },
@@ -255,12 +255,12 @@
           "t": 2.2,
           "pFit": 0.0916,
           "pTime": 0.0916,
-          "mismatchRatio": 0.5049761284722222,
-          "structuralRatio": 0.5031911892361111,
-          "mae": 31.714353660300926,
-          "rmse": 45.48554034443635,
-          "maeAtTimeProgress": 31.714353660300926,
-          "mismatchAtTimeProgress": 0.5049761284722222,
+          "mismatchRatio": 0.11955295138888888,
+          "structuralRatio": 0.11542643229166667,
+          "mae": 14.22916160300926,
+          "rmse": 33.00189732638418,
+          "maeAtTimeProgress": 14.22916160300926,
+          "mismatchAtTimeProgress": 0.11955295138888888,
           "ourInfo": {
             "matched": 3,
             "fromOnly": 5,
@@ -276,12 +276,12 @@
           "t": 2.5,
           "pFit": 0.2551,
           "pTime": 0.2551,
-          "mismatchRatio": 0.8862717013888889,
-          "structuralRatio": 0.8854557291666667,
-          "mae": 67.9088621238426,
-          "rmse": 91.42727350425831,
-          "maeAtTimeProgress": 67.9088621238426,
-          "mismatchAtTimeProgress": 0.8862717013888889,
+          "mismatchRatio": 0.05524631076388889,
+          "structuralRatio": 0.05401801215277778,
+          "mae": 10.43962745949074,
+          "rmse": 44.044150697319026,
+          "maeAtTimeProgress": 10.43962745949074,
+          "mismatchAtTimeProgress": 0.05524631076388889,
           "ourInfo": {
             "matched": 3,
             "fromOnly": 5,
@@ -297,12 +297,12 @@
           "t": 2.9333,
           "pFit": 0.4913,
           "pTime": 0.4913,
-          "mismatchRatio": 0.87888671875,
-          "structuralRatio": 0.8783116319444444,
-          "mae": 58.473882378472226,
-          "rmse": 69.483127271339,
-          "maeAtTimeProgress": 58.473882378472226,
-          "mismatchAtTimeProgress": 0.87888671875,
+          "mismatchRatio": 0.04715060763888889,
+          "structuralRatio": 0.046806640625,
+          "mae": 9.201380570023149,
+          "rmse": 40.78931996303536,
+          "maeAtTimeProgress": 9.201380570023149,
+          "mismatchAtTimeProgress": 0.04715060763888889,
           "ourInfo": {
             "matched": 3,
             "fromOnly": 5,
@@ -318,12 +318,12 @@
           "t": 3.4,
           "pFit": 0.7457,
           "pTime": 0.7457,
-          "mismatchRatio": 0.4932269965277778,
-          "structuralRatio": 0.49285807291666667,
-          "mae": 19.80846317997685,
-          "rmse": 26.063153822900645,
-          "maeAtTimeProgress": 19.80846317997685,
-          "mismatchAtTimeProgress": 0.4932269965277778,
+          "mismatchRatio": 0.037135416666666664,
+          "structuralRatio": 0.036815321180555555,
+          "mae": 12.150648509837962,
+          "rmse": 18.51163263724764,
+          "maeAtTimeProgress": 12.150648509837962,
+          "mismatchAtTimeProgress": 0.037135416666666664,
           "ourInfo": {
             "matched": 3,
             "fromOnly": 5,
@@ -339,12 +339,12 @@
           "t": 3.6667,
           "pFit": 0.891,
           "pTime": 0.891,
-          "mismatchRatio": 0.03811957465277778,
-          "structuralRatio": 0.036322699652777776,
-          "mae": 12.469924045138889,
-          "rmse": 19.110425013170893,
-          "maeAtTimeProgress": 12.469924045138889,
-          "mismatchAtTimeProgress": 0.03811957465277778,
+          "mismatchRatio": 0.02186740451388889,
+          "structuralRatio": 0.021610243055555554,
+          "mae": 11.477208116319444,
+          "rmse": 17.99138430515719,
+          "maeAtTimeProgress": 11.477208116319444,
+          "mismatchAtTimeProgress": 0.02186740451388889,
           "ourInfo": {
             "matched": 3,
             "fromOnly": 5,
@@ -357,7 +357,7 @@
         }
       ],
       "notes": [
-        "PowerPoint morph fades unmatched old shapes out to the background, holds an all-background gap, then fades unmatched new shapes in (sequential). Our sampleMorphScene crossfades unmatched nodes across the whole progress."
+        "PowerPoint morph fades unmatched old shapes out to the background, holds an all-background gap, then fades unmatched new shapes in (sequential). Our calibrated sampleMorphScene follows that sequential schedule (exit smoothstep 0-25%, hold, enter ease-out from 49-100%)."
       ],
       "curveExtra": [
         {
@@ -787,24 +787,24 @@
         "fadeCompositingProbe": [
           {
             "p": 0.25,
-            "meanLumaAlphaTrue": 157.85,
-            "meanLumaAlphaFalse": 128.35,
-            "lumaRatio": 0.8132,
-            "minAlphaChannel": 207
+            "meanLumaAlphaTrue": 157.68,
+            "meanLumaAlphaFalse": 157.68,
+            "lumaRatio": 1,
+            "minAlphaChannel": 255
           },
           {
             "p": 0.5,
-            "meanLumaAlphaTrue": 159.64,
-            "meanLumaAlphaFalse": 119.71,
-            "lumaRatio": 0.7499,
-            "minAlphaChannel": 191
+            "meanLumaAlphaTrue": 158.77,
+            "meanLumaAlphaFalse": 158.77,
+            "lumaRatio": 1,
+            "minAlphaChannel": 255
           },
           {
             "p": 0.75,
-            "meanLumaAlphaTrue": 160.44,
-            "meanLumaAlphaFalse": 130.27,
-            "lumaRatio": 0.812,
-            "minAlphaChannel": 207
+            "meanLumaAlphaTrue": 159.91,
+            "meanLumaAlphaFalse": 159.91,
+            "lumaRatio": 1,
+            "minAlphaChannel": 255
           }
         ]
       },
@@ -813,75 +813,78 @@
           "k": 190,
           "t": 6.3333,
           "pFit": 0.2519,
+          "pRawFit": 0.3278,
           "pTime": 0.3357,
-          "mismatchRatio": 0.90787109375,
-          "structuralRatio": 0.90787109375,
-          "mae": 28.37463722511574,
-          "rmse": 29.233208178903908,
-          "maeAtTimeProgress": 33.355,
-          "mismatchAtTimeProgress": 0.85264,
+          "mismatchRatio": 0.4961566840277778,
+          "structuralRatio": 0.4961252170138889,
+          "mae": 27.234903428819443,
+          "rmse": 28.523921941104085,
+          "maeAtTimeProgress": 27.553,
+          "mismatchAtTimeProgress": 0.50044,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.0265,
-            "mae": 17.805
+            "mismatchRatio": 0.49616,
+            "mae": 27.235
           },
           "flattenBlack": {
-            "mismatchRatio": 0.98128,
-            "mae": 61.213
+            "mismatchRatio": 0.49616,
+            "mae": 27.235
           }
         },
         {
           "k": 193,
           "t": 6.4333,
           "pFit": 0.522,
+          "pRawFit": 0.5147,
           "pTime": 0.5111,
-          "mismatchRatio": 0.8565115017361111,
-          "structuralRatio": 0.8565115017361111,
-          "mae": 34.17345739293982,
-          "rmse": 39.83697242191971,
-          "maeAtTimeProgress": 32.894,
-          "mismatchAtTimeProgress": 0.91225,
+          "mismatchRatio": 0.5589995659722222,
+          "structuralRatio": 0.55896484375,
+          "mae": 28.24645652488426,
+          "rmse": 29.050304932172384,
+          "maeAtTimeProgress": 27.763,
+          "mismatchAtTimeProgress": 0.50931,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.50605,
-            "mae": 19.883
+            "mismatchRatio": 0.559,
+            "mae": 28.246
           },
           "flattenBlack": {
-            "mismatchRatio": 0.98263,
-            "mae": 73.079
+            "mismatchRatio": 0.559,
+            "mae": 28.246
           }
         },
         {
           "k": 196,
           "t": 6.5333,
           "pFit": 0.772,
+          "pRawFit": 0.6906,
           "pTime": 0.6865,
-          "mismatchRatio": 0.7314192708333334,
-          "structuralRatio": 0.7314192708333334,
-          "mae": 30.670546875,
-          "rmse": 38.325334423597084,
-          "maeAtTimeProgress": 26.288,
-          "mismatchAtTimeProgress": 0.8521,
+          "mismatchRatio": 0.45167100694444445,
+          "structuralRatio": 0.4516330295138889,
+          "mae": 24.41996310763889,
+          "rmse": 24.901481315403483,
+          "maeAtTimeProgress": 24.417,
+          "mismatchAtTimeProgress": 0.45164,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.4429,
-            "mae": 16.72
+            "mismatchRatio": 0.45167,
+            "mae": 24.42
           },
           "flattenBlack": {
-            "mismatchRatio": 0.97667,
-            "mae": 56.242
+            "mismatchRatio": 0.45167,
+            "mae": 24.42
           }
         }
       ],
@@ -1234,6 +1237,7 @@
       "declared": {
         "kind": "push",
         "speed": "slow",
+        "durationMs": 800,
         "direction": "u",
         "raw": {
           "dir": "u"
@@ -1273,13 +1277,14 @@
           "k": 276,
           "t": 9.2,
           "pFit": 0.264,
+          "pRawFit": 0.3369,
           "pTime": 0.3441,
           "mismatchRatio": 0.014217664930555556,
           "structuralRatio": 0.014097222222222223,
           "mae": 7.540654658564815,
           "rmse": 13.6947313311594,
-          "maeAtTimeProgress": 70.867,
-          "mismatchAtTimeProgress": 0.43273,
+          "maeAtTimeProgress": 15.751,
+          "mismatchAtTimeProgress": 0.0584,
           "ourInfo": {
             "exact": true,
             "usedKind": "push",
@@ -1290,6 +1295,7 @@
           "k": 280,
           "t": 9.3333,
           "pFit": 0.49,
+          "pRawFit": 0.4933,
           "pTime": 0.4931,
           "mismatchRatio": 0.012698567708333334,
           "structuralRatio": 0.010962456597222222,
@@ -1307,13 +1313,14 @@
           "k": 285,
           "t": 9.5,
           "pFit": 0.768,
+          "pRawFit": 0.6874,
           "pTime": 0.6793,
           "mismatchRatio": 0.022594401041666667,
           "structuralRatio": 0.021438802083333333,
           "mae": 10.056043475115741,
           "rmse": 18.876830904807104,
-          "maeAtTimeProgress": 71.301,
-          "mismatchAtTimeProgress": 0.48296,
+          "maeAtTimeProgress": 17.964,
+          "mismatchAtTimeProgress": 0.06451,
           "ourInfo": {
             "exact": true,
             "usedKind": "push",
@@ -1718,7 +1725,8 @@
       "kind": "wipe",
       "declared": {
         "kind": "wipe",
-        "speed": "slow"
+        "speed": "slow",
+        "durationMs": 800
       },
       "observed": {
         "windowStartK": 359,
@@ -1749,12 +1757,12 @@
           "t": 12.2,
           "pFit": 0.2402,
           "pTime": 0.2402,
-          "mismatchRatio": 0.35114800347222225,
-          "structuralRatio": 0.35000108506944444,
-          "mae": 30.07330765335648,
-          "rmse": 50.92944143182106,
-          "maeAtTimeProgress": 30.07330765335648,
-          "mismatchAtTimeProgress": 0.35114800347222225,
+          "mismatchRatio": 0.2718098958333333,
+          "structuralRatio": 0.27100260416666666,
+          "mae": 16.54467918113426,
+          "rmse": 21.802010993867885,
+          "maeAtTimeProgress": 16.54467918113426,
+          "mismatchAtTimeProgress": 0.2718098958333333,
           "ourInfo": {
             "exact": true,
             "usedKind": "wipe",
@@ -1769,12 +1777,12 @@
           "t": 12.4,
           "pFit": 0.4884,
           "pTime": 0.4884,
-          "mismatchRatio": 0.5007161458333333,
-          "structuralRatio": 0.5003851996527777,
-          "mae": 28.57121166087963,
-          "rmse": 42.171311914749715,
-          "maeAtTimeProgress": 28.57121166087963,
-          "mismatchAtTimeProgress": 0.5007161458333333,
+          "mismatchRatio": 0.3701953125,
+          "structuralRatio": 0.37011610243055554,
+          "mae": 18.896951316550926,
+          "rmse": 22.8529588189257,
+          "maeAtTimeProgress": 18.896951316550926,
+          "mismatchAtTimeProgress": 0.3701953125,
           "ourInfo": {
             "exact": true,
             "usedKind": "wipe",
@@ -1789,12 +1797,12 @@
           "t": 12.6,
           "pFit": 0.7366,
           "pTime": 0.7366,
-          "mismatchRatio": 0.36313042534722223,
-          "structuralRatio": 0.3624186197916667,
-          "mae": 29.576225766782407,
-          "rmse": 49.52025390925101,
-          "maeAtTimeProgress": 29.576225766782407,
-          "mismatchAtTimeProgress": 0.36313042534722223,
+          "mismatchRatio": 0.2286599392361111,
+          "structuralRatio": 0.2286349826388889,
+          "mae": 14.40182834201389,
+          "rmse": 19.113542253286578,
+          "maeAtTimeProgress": 14.40182834201389,
+          "mismatchAtTimeProgress": 0.2286599392361111,
           "ourInfo": {
             "exact": true,
             "usedKind": "wipe",
@@ -1806,7 +1814,7 @@
         }
       ],
       "notes": [
-        "PowerPoint wipe has a wide linear-gradient soft edge (feather) translating across the slide; our drawWipe uses a hard clip rectangle at progress p."
+        "PowerPoint wipe has a wide linear-gradient soft edge (feather) translating across the slide; our calibrated drawWipe uses a 59%-width linear-gradient ramp. Synthetic soft-ramp model MAE quantifies the remaining geometry residual against the reference's own hold frames; the direct ours-vs-video MAE also includes H.264 color bias."
       ],
       "curve": [
         {

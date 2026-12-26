@@ -40,7 +40,10 @@ import {
 interface OurFrameComparison {
   k: number;
   t: number;
+  /** Reference frame's fitted progress (the target the renderer must show). */
   pFit: number;
+  /** Raw timeline progress passed to the calibrated renderer to hit pFit. */
+  pRawFit?: number;
   pTime: number;
   mismatchRatio: number;
   structuralRatio: number;
@@ -100,6 +103,15 @@ function toMetrics(m: CompareMetrics) {
 function roundMetrics(m: { mismatchRatio: number; mae: number }): { mismatchRatio: number; mae: number } {
   return { mismatchRatio: round(m.mismatchRatio, 5), mae: round(m.mae, 3) };
 }
+// The calibrated renderer eases fade/push progress internally (smoothstep).
+// To render our frame at the reference's fitted progress (pFit), pass the raw
+// timeline progress whose eased value equals pFit; linear kinds pass through.
+function rawProgressForEased(kind: string, eased: number): number {
+  const y = Math.max(0, Math.min(1, eased));
+  if (kind !== "fade" && kind !== "push") return y;
+  return 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3);
+}
+
 function pickNear(points: CurvePoint[], targets: number[]): Array<{ k: number; pFit: number; target: number }> {
   const out: Array<{ k: number; pFit: number; target: number }> = [];
   const used = new Set<number>();
@@ -269,7 +281,7 @@ export async function analyzeTransitionsFixture(
         result.observed.effectiveEndSec = round(t1, 4);
         result.observed.effectiveDurationMs = Math.round(dur * 1000);
         result.notes.push(
-          "PowerPoint morph fades unmatched old shapes out to the background, holds an all-background gap, then fades unmatched new shapes in (sequential). Our sampleMorphScene crossfades unmatched nodes across the whole progress.",
+          "PowerPoint morph fades unmatched old shapes out to the background, holds an all-background gap, then fades unmatched new shapes in (sequential). Our calibrated sampleMorphScene follows that sequential schedule (exit smoothstep 0-25%, hold, enter ease-out from 49-100%).",
         );
         // Our morph frames at timeline progress.
         for (const frac of [0.1, 0.25, 0.5, 0.75, 0.9]) {
@@ -400,8 +412,9 @@ export async function analyzeTransitionsFixture(
           for (const pick of picks) {
             const t = pick.k / fps;
             const pTime = Math.max(0, Math.min(1, (t - t0) / dur));
+            const pRawFit = rawProgressForEased(kind, pick.pFit);
             const oursFit = await renderTransition(session, {
-              mode: "canvas2d", from: w.fromSlide, to: w.toSlide, progress: pick.pFit,
+              mode: "canvas2d", from: w.fromSlide, to: w.toSlide, progress: pRawFit,
               kind, ...(desc?.direction ? { dir: desc.direction } : {}), ...(desc?.durationMs !== undefined ? { durationMs: desc.durationMs } : {}),
             });
             const oursImg = decodePngDataUrl(oursFit.png);
@@ -416,7 +429,7 @@ export async function analyzeTransitionsFixture(
               mTime = compareRgba(decodePngDataUrl(oursTime.png), ref, { threshold: 0.1, includeAA: false });
             }
             const row: OurFrameComparison = {
-              k: pick.k, t: round(t, 4), pFit: round(pick.pFit, 4), pTime: round(pTime, 4),
+              k: pick.k, t: round(t, 4), pFit: round(pick.pFit, 4), pRawFit: round(pRawFit, 4), pTime: round(pTime, 4),
               ...toMetrics(mFit),
               maeAtTimeProgress: round(mTime.mae, 3),
               mismatchAtTimeProgress: round(mTime.mismatchRatio, 5),
@@ -431,7 +444,7 @@ export async function analyzeTransitionsFixture(
             }
             result.ourComparisons.push(row);
             console.log(
-              `  ours ${kind} target=${pick.target} k=${pick.k} t=${t.toFixed(3)} pFit=${pick.pFit.toFixed(3)} pTime=${pTime.toFixed(3)}: RGBA mismatch=${(mFit.mismatchRatio * 100).toFixed(2)}% MAE=${mFit.mae.toFixed(2)} | pTime MAE=${mTime.mae.toFixed(2)}` +
+              `  ours ${kind} target=${pick.target} k=${pick.k} t=${t.toFixed(3)} pFit=${pick.pFit.toFixed(3)} pRawFit=${pRawFit.toFixed(3)} pTime=${pTime.toFixed(3)}: RGBA mismatch=${(mFit.mismatchRatio * 100).toFixed(2)}% MAE=${mFit.mae.toFixed(2)} | pTime MAE=${mTime.mae.toFixed(2)}` +
                 (row.flattenWhite ? ` | flattenWhite MAE=${row.flattenWhite.mae.toFixed(2)} flattenBlack MAE=${row.flattenBlack!.mae.toFixed(2)}` : ""),
             );
           }
@@ -517,7 +530,7 @@ export async function analyzeTransitionsFixture(
           const active = curve.filter((c) => c.p > 0.05 && c.p < 0.95);
           console.log(`  wipe p(t) model samples: ${active.map((c) => c.t.toFixed(3) + ":" + c.p.toFixed(3)).join(" ")}`);
           result.notes.push(
-            "PowerPoint wipe has a wide linear-gradient soft edge (feather) translating across the slide; our drawWipe uses a hard clip rectangle at progress p.",
+            "PowerPoint wipe has a wide linear-gradient soft edge (feather) translating across the slide; our calibrated drawWipe uses a 59%-width linear-gradient ramp. Synthetic soft-ramp model MAE quantifies the remaining geometry residual against the reference's own hold frames; the direct ours-vs-video MAE also includes H.264 color bias.",
           );
           const picks = pickNear(curve, [0.25, 0.5, 0.75]);
           for (const pick of picks) {
@@ -544,7 +557,7 @@ export async function analyzeTransitionsFixture(
               ourInfo: { exact: ours.exact, usedKind: ours.usedKind, warning: ours.warning, softWipeModelMae: modelMae, refX50: ex?.x50 ?? null, refFeatherPx: ex?.featherPx ?? null },
             });
             console.log(
-              `  ours wipe p=${pTime.toFixed(3)} k=${pick.k} t=${t.toFixed(3)}: hard-clip mismatch=${(m.mismatchRatio * 100).toFixed(2)}% MAE=${m.mae.toFixed(2)} | synthetic soft-ramp model MAE=${modelMae}`,
+              `  ours wipe p=${pTime.toFixed(3)} k=${pick.k} t=${t.toFixed(3)}: soft-wipe mismatch=${(m.mismatchRatio * 100).toFixed(2)}% MAE=${m.mae.toFixed(2)} | synthetic soft-ramp model MAE=${modelMae}`,
             );
           }
           // Validate the soft-edge model over the active frames (no rendering).

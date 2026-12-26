@@ -241,10 +241,18 @@ Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
     23.86% → 13.19%, slide 10 23.88% → 22.51%).
   - Harness Playfair Display Semibold font mapping fixed from 600 to embedded 400/900:
     slide 48 mismatch 2.491% → **1.851%**.
-- **Still open for fidelity:** animation autoplay ≈+0.15s offset investigation;
-  per-pixel gamma≈1.6 fade blend in Canvas2D; `custGeom` freeform geometry; WMF/EMF
-  decoding; OLE frames; shadows/glow `effectLst`; blipFill tile/fillRect; unsupported
-  preset geometries.
+- **Pass 2 verification (2026-12-27):** see [`REPORT-pass2.md`](../benchmarks/com-fidelity/REPORT-pass2.md).
+  Morph mismatch at the mid-transition samples dropped from 50-88% to **2-12%**
+  (MAE 9-14); opaque fade fixed (min alpha 255, luma ratio 1.00) with fade mismatch
+  90/86/73% -> 50/56/45% and MAE 24-28 (blend-space residual); push matched-progress
+  unchanged at 1.3-2.3% mismatch / MAE 7.5-10.1; soft wipe MAE 29-30 -> **14-19**
+  (synthetic ramp model 7-11); `o09-performance.pptx` 15.64% -> **14.46%**.
+  The COM analyzer now inverts our smoothstep easing for `pFit` comparisons (`pRawFit`).
+- **Still open for fidelity:** animation autoplay +0.15s offset investigation;
+  per-pixel gamma~1.6 fade blend in Canvas2D; push slow default (800ms) vs measured
+  ~895ms; checker `p14:dur=2799` vs observed ~0.93s; WebGL2 checker COM frame comparison;
+  `custGeom` freeform geometry; WMF/EMF decoding; OLE frames; shadows/glow `effectLst`;
+  blipFill tile/fillRect; unsupported preset geometries.
 
 ## Workstreams / file ownership
 
