@@ -659,22 +659,22 @@ describe("Tier 0 effects: endpoints, determinism and state", () => {
 // ---------------------------------------------------------------------------
 
 describe("Tier 0 effect details", () => {
-  test("fade crossfades alphas and multiplies existing globalAlpha", () => {
+  test("fade overlays incoming over outgoing and multiplies existing globalAlpha", () => {
     const ctx = new MockCtx();
     ctx.globalAlpha = 0.8;
     const r = run(makeRequest("fade", 0.25), undefined, ctx);
     expect(r.result).toEqual({ exact: true, usedKind: "fade" });
     expect(images(ctx)).toEqual([FROM_IMAGE, TO_IMAGE]);
     const alphas = callsOf(ctx, "drawImage").map((call) => call.alpha);
-    expectClose(alphas[0], 0.8 * 0.75);
+    expectClose(alphas[0], 0.8);
     expectClose(alphas[1], 0.8 * 0.25);
     expectClean(ctx, 0.8);
 
     const mid = run(makeRequest("fade", 0.5));
-    expect(callsOf(mid.ctx, "drawImage").map((c) => c.alpha)).toEqual([0.5, 0.5]);
+    expect(callsOf(mid.ctx, "drawImage").map((c) => c.alpha)).toEqual([1, 0.5]);
 
     const late = run(makeRequest("fade", 0.75));
-    expect(callsOf(late.ctx, "drawImage").map((c) => c.alpha)).toEqual([0.25, 0.75]);
+    expect(callsOf(late.ctx, "drawImage").map((c) => c.alpha)).toEqual([1, 0.75]);
 
     // No clip/translate is needed for a crossfade.
     expect(callsOf(mid.ctx, "clip").length).toBe(0);
@@ -1104,14 +1104,14 @@ describe("fallback policy", () => {
       // Renders the same crossfade as "fade".
       const draws = callsOf(mid.ctx, "drawImage");
       expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-      expect(draws.map((c) => c.alpha)).toEqual([0.75, 0.25]);
+      expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
       expect(callsOf(mid.ctx, "clip").length).toBe(0);
       expectClean(mid.ctx);
 
       const half = run(makeRequest(kind, 0.5, { tier }));
       expect(half.result.exact).toBe(false);
       expect(callsOf(half.ctx, "drawImage").map((c) => c.alpha)).toEqual([
-        0.5, 0.5,
+        1, 0.5,
       ]);
 
       // Endpoints still match from / to.
@@ -1183,7 +1183,7 @@ describe("capabilities negotiation", () => {
     expect(r.result.warning).toContain("fade");
     const draws = callsOf(r.ctx, "drawImage");
     expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-    expect(draws.map((c) => c.alpha)).toEqual([0.75, 0.25]);
+    expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
     expect(callsOf(r.ctx, "translate").length).toBe(0);
     expectClean(r.ctx);
   });
@@ -1223,7 +1223,7 @@ describe("capabilities negotiation", () => {
     expect(r.result.warning).toContain("fade");
     const draws = callsOf(r.ctx, "drawImage");
     expect(draws.map((c) => c.args[0])).toEqual([FROM_IMAGE, TO_IMAGE]);
-    expect(draws.map((c) => c.alpha)).toEqual([0.75, 0.25]);
+    expect(draws.map((c) => c.alpha)).toEqual([1, 0.25]);
     expectClean(r.ctx);
   });
 

@@ -379,7 +379,12 @@ function drawFade(
   const alpha = baseAlpha(ctx);
   ctx.save();
   try {
-    ctx.globalAlpha = clamp(alpha * (1 - progress), 0, 1);
+    // Opaque-source crossfade: paint the outgoing frame at full opacity, then
+    // overlay the incoming frame with alpha = progress. For opaque frames this
+    // yields an opaque mix with weight (1 - progress) / progress at every step
+    // (drawing both frames at partial alpha over transparent would leave the
+    // output translucent mid-fade).
+    ctx.globalAlpha = clamp(alpha, 0, 1);
     drawFrame(ctx, request.from, width, height);
     ctx.globalAlpha = clamp(alpha * progress, 0, 1);
     drawFrame(ctx, request.to, width, height);

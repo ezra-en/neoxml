@@ -804,8 +804,8 @@ describe("renderExportFrame Canvas2D transitions", () => {
     expect(draws[1]?.args[0]).toBe(toCanvas as unknown as CanvasImageSource);
     expect(draws[0]?.args.slice(1)).toEqual([0, 0, 960, 540]);
     expect(draws[1]?.args.slice(1)).toEqual([0, 0, 960, 540]);
-    // Fade sets globalAlpha before drawing each texture: 1-progress and progress.
-    expect(draws[0]?.alpha).toBeCloseTo(0.5, 10);
+    // Fade paints outgoing opaque, then incoming at alpha = progress.
+    expect(draws[0]?.alpha).toBeCloseTo(1, 10);
     expect(draws[1]?.alpha).toBeCloseTo(0.5, 10);
     expectBalanced(ctx);
     expect(ctx.matrix).toEqual([1, 0, 0, 1, 0, 0]);
@@ -834,7 +834,7 @@ describe("renderExportFrame Canvas2D transitions", () => {
     const progress = ((59 * 1000) / 30 - 1000) / 1000;
     const lateDraws = callsOf(lateCtx, "drawImage");
     expect(lateDraws).toHaveLength(2);
-    expect(lateDraws[0]?.alpha).toBeCloseTo(1 - progress, 10);
+    expect(lateDraws[0]?.alpha).toBeCloseTo(1, 10);
     expect(lateDraws[1]?.alpha).toBeCloseTo(progress, 10);
 
     // Frame 60 is a slide segment: no scratch canvases, no transition compositing.
@@ -953,8 +953,8 @@ describe("renderExportFrame Canvas2D transitions", () => {
     const draws = callsOf(ctx, "drawImage");
     expect(draws).toHaveLength(2);
     expect(draws[0]?.matrix).toEqual([2, 0, 0, 2, 0, 0]);
-    // Caller alpha 0.5 is multiplied into fade's 0.5 / 0.5 split.
-    expect(draws[0]?.alpha).toBeCloseTo(0.25, 10);
+    // Caller alpha 0.5 multiplies both fade layers (outgoing opaque, incoming at progress 0.5).
+    expect(draws[0]?.alpha).toBeCloseTo(0.5, 10);
     expect(draws[1]?.alpha).toBeCloseTo(0.25, 10);
     expectBalanced(ctx);
     expect(ctx.matrix).toEqual([2, 0, 0, 2, 0, 0]);
