@@ -222,13 +222,15 @@ The dev harness in `apps/harness` can still score any deck you supply:
 - **Package I/O:** OPC zip read/write, Zip64 reading, lazy inflate, raw-stream reuse on save.
 - **Reading and layout:** PresentationML model, theme/master/layout inheritance, rich text layout, tables, images, groups.
 - **Rendering:** Canvas2D backend; basic ChartML (bar/column, line, area, pie, doughnut, scatter from cached values) and SmartArt diagrams (via pre-rendered drawing parts).
-- **Animation & transitions:** full `p:timing` timeline parser, deterministic `sampleSlideAt`, 2D transition compositor, vector Morph sampler, WebGL2 shader pack (`cube`, `flip`, `doors`, `gallery`, `rotate`, `orbit`, `ripple`, `vortex`, …) with capability fallback; slide/URL hyperlinks and actions metadata. See [`docs/transitions.md`](./docs/transitions.md).
+- **Animation & transitions:** full `p:timing` timeline parser, deterministic `sampleSlideAt`, `AnimationPlayer` state machine, 2D transition compositor, vector Morph sampler, WebGL2 shader pack (`cube`, `flip`, `doors`, `gallery`, `rotate`, `orbit`, `ripple`, `vortex`, …) with capability fallback; slide/URL hyperlinks and actions metadata.
+- **Media & export:** embedded video/audio extraction + `mediaAt` + `neoxml/media-dom` store; fixed-fps `planExport` + Canvas2D `renderExportFrame`; PowerPoint COM calibration pass 1 in [`benchmarks/com-fidelity/REPORT.md`](./benchmarks/com-fidelity/REPORT.md). See [`docs/transitions.md`](./docs/transitions.md).
 - **Editing:** transform edits on top-level shapes, hit-testing, undo/redo, save.
 
 **Not yet**
 
-- **Rendering:** 3D/radar/bubble/surface charts and combos beyond the first chart, OLE, video/audio playback, shadows/glow and other effects, pattern fills, custom geometry.
-- **Playback:** player clock/scrubber/click-step UI, media provider, fixed-fps video export, PowerPoint calibration of defaults/easing.
+- **Rendering:** 3D/radar/bubble/surface charts and combos beyond the first chart, OLE, shadows/glow and other effects, pattern fills, custom geometry.
+- **Playback/export:** GUI player wiring (transport/click-step UI in app), audio/video sync inside the render loop, actual encoder/muxer (WebCodecs/ffmpeg).
+- **Fidelity:** applying COM calibration fixes (eased fade/push, soft wipe, Morph schedule, transition default durations, defaultTextStyle font inheritance, checker 3D flip).
 - **Editing:** inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping.
 - **APIs and formats:** typed CRUD domain objects, object-level generation, DOCX/XLSX object models.
 

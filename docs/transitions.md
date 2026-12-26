@@ -5,8 +5,10 @@ Goal: play and export PowerPoint animations/transitions with **high fidelity** w
 asset or an export format, never the document model.
 
 > Status: core modules implemented (2026-12-24) — timeline parser, sampler, 2D transitions,
-> Morph, WebGL2 pack and PowerPoint COM reference tooling are merged. Player, media,
-> fixed-fps export and calibration remain. See [Workstreams](#workstreams).
+> Morph, WebGL2 pack and PowerPoint COM reference tooling. Playback/media/export slice
+> merged (2026-12-27): `AnimationPlayer`, `SlideScene.media` extraction + `mediaAt` +
+> `neoxml/media-dom`, fixed-fps `planExport` + `renderExportFrame`, and COM fidelity
+> calibration pass 1. Remaining: encode/mux export, calibration fixes, player UI wiring.
 
 ## Pipeline
 
@@ -201,6 +203,33 @@ calibrated empirically:
    corpus robustness/warning census. No claim of pixel parity for shader transitions.
 5. **Capability honesty**: returns `exact: false` + warning on fallbacks; renderer can
    expose which kinds it supports.
+
+### Pass 1 calibration results (2026-12-27)
+
+Full evidence/commands: [`benchmarks/com-fidelity/REPORT.md`](../benchmarks/com-fidelity/REPORT.md).
+Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
+
+- **Static:** `animation.pptx` mean 0.44% strict (worst 0.87%); `transitions.pptx`
+  1.46% on all 5 slides from 1-px checker AA only; `o09-performance.pptx` mean 15.6%
+  (custGeom/blipFill/WMF/OLE/arrowheads unsupported). Found `p:defaultTextStyle`
+  font inheritance bug: runs without `a:latin` should inherit defaultTextStyle (Times
+  New Roman 24pt), not theme minor (Arial).
+- **Animation:** `animation.pptx` motion-path pose is faithful but runs ~0.13–0.16s
+  late vs nominal CreateVideo clock; declared checker `p14:dur` (2799ms) differs from
+  observed (~0.8–0.93s settle 2.85s) and the checker is a 3D tile-flip, not a flat mask.
+- **Transitions:**
+  - **Fade:** alpha-accumulation bug found (both frames partially transparent); fixed on
+    main (`4706609`, opaque outgoing + incoming at alpha=progress). Still to calibrate:
+    PowerPoint easing (smoothstep fit) and non-linear blend space (gamma ≈1.6 helps).
+  - **Push:** geometry/direction matches; PowerPoint uses smoothstep easing (~900ms fit).
+  - **Wipe:** reveal is right→left (`dir=l`), with a soft ~59%-width ramp, linear
+    ~806ms — current hard clip is too sharp; `spd=slow` defaults ≈0.8–0.9s (not 1.6s).
+  - **Morph:** PowerPoint sequences unmatched nodes (old-only out early, hold, new-only
+    in over second half); current full-range crossfade differs. Declared 2000ms measured
+    ~1.84–1.97s.
+- **Next calibration fixes:** transition default durations (`spd`), eased fade/push
+  progress, soft-gradient wipe, Morph sequential schedule, `defaultTextStyle` font,
+  checker reclassify/3D tile-flip, animation autoplay offset investigation.
 
 ## Workstreams / file ownership
 

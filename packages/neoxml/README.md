@@ -266,10 +266,13 @@ import {
 | Document model | `Presentation`, `Slide`, `SlideElement`, `flattenElements` | `neoxml` |
 | Scene graph | `SceneBuilder`, `buildSlideScene`, `SlideScene`, `SceneNode`, `SceneText` | `neoxml` |
 | Text layout | `layoutText`, `TextMeasurer`, `FontSpec` | `neoxml` |
-| Animation | `SlideTimeline`, `parseSlideTimeline`, `sampleSlideAt`, `sampleTimelineDuration` | `neoxml` |
+| Animation | `SlideTimeline`, `parseSlideTimeline`, `sampleSlideAt`, `sampleTimelineDuration`, `AnimationPlayer` | `neoxml` |
+| Media | `extractSlideMedia`, `mediaAt`, `SlideMediaCue` | `neoxml` |
+| Export plan | `planExport`, `frameInfoAt`, `ExportPlan` | `neoxml` |
 | Transitions | `describeTransition`, `classifyTransition`, `sampleMorphScene` | `neoxml` |
-| Canvas2D backend | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer`, `renderTransition2D` | `neoxml/canvas2d` |
+| Canvas2D backend | `renderSlide`, `ImageStore`, `collectImageParts`, `createCanvasTextMeasurer`, `renderTransition2D`, `renderExportFrame` | `neoxml/canvas2d` |
 | WebGL2 transitions | `createWebGL2TransitionRenderer`, `WEBGL2_TRANSITION_CAPABILITIES` | `neoxml/webgl2` |
+| DOM media store | `DomMediaStore` | `neoxml/media-dom` |
 
 **What the scene resolves:** theme, master and layout inheritance; solid, linear and
 radial fills; images with crop and `alphaModFix` opacity; tables with grid sizing and row
@@ -310,6 +313,9 @@ published package; they can score any deck you supply.
 - Full `p:timing` timeline parser (triggers, click steps, behaviors, keyframes, motion paths, text builds)
 - Deterministic animation sampler (`sampleSlideAt`) for appear/exit, fade/wipe/slide, motion, scale, rotate, color, set/attr
 - Slide transitions: descriptor classifier, Canvas2D Tier-0 compositor, vector Morph sampler, WebGL2 3D/distortion shader pack
+- Animation playback controller: `AnimationPlayer` (play/pause/tick/seek/next/previous/trigger, click-step waiting, loop/autoplay, `sample()`)
+- Media cues: embedded video/audio extraction (`SlideScene.media`), `mediaAt` schedule, `DomMediaStore` in `neoxml/media-dom`
+- Fixed-fps export: `planExport`/`frameInfoAt` (slide + transition segments) and Canvas2D `renderExportFrame`
 - Slide transitions, timing/animation summary and hyperlink/action metadata on `SlideScene`
 - Canvas2D renderer (optional subpath)
 - Transform editing of top-level shapes with hit-testing, preview and undo/redo
@@ -318,8 +324,9 @@ published package; they can score any deck you supply.
 
 | Area | Missing |
 |---|---|
-| Rendering | OLE, video/audio playback, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
-| Playback | Player clock/scrubber/click-step UI, media provider, fixed-fps video export, PowerPoint calibration of defaults/easing |
+| Rendering | OLE, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
+| Playback | GUI player wiring (transport/click-step UI in app), video/audio sync in the renderer loop, actual encoder/muxer (WebCodecs/ffmpeg) |
+| Fidelity | Calibration fixes from COM pass 1 (easing, soft wipe, morph sequential schedule, transition default durations, font inheritance, checker 3D tile flip) |
 | Editing | Inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping |
 | APIs | Typed CRUD domain objects, object-level slide and shape generation |
 | Formats | `.docx` and `.xlsx` object models |
