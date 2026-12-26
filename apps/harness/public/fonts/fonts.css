@@ -10,7 +10,8 @@
 @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400; src: url("/fonts/Fraunces-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 700; src: url("/fonts/Fraunces-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "EB Garamond SemiBold"; font-style: normal; font-weight: 600; src: url("/fonts/EBGaramondSemiBold-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Playfair Display SemiBold"; font-style: normal; font-weight: 600; src: url("/fonts/PlayfairDisplaySemiBold-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Playfair Display SemiBold"; font-style: normal; font-weight: 400; src: url("/fonts/PlayfairDisplaySemiBold-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Playfair Display SemiBold"; font-style: normal; font-weight: 900; src: url("/fonts/PlayfairDisplaySemiBold-900-normal.woff2") format("woff2"); }
 @font-face { font-family: "Bebas Neue"; font-style: normal; font-weight: 400; src: url("/fonts/BebasNeue-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Lora"; font-style: normal; font-weight: 400; src: url("/fonts/Lora-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Lora"; font-style: normal; font-weight: 700; src: url("/fonts/Lora-700-normal.woff2") format("woff2"); }
