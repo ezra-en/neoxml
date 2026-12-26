@@ -6,9 +6,10 @@
 // createWebGL2TransitionRenderer() requires a canvas with a WebGL2 context.
 //
 // Implements Tier 0 (fade/push/wipe), Tier 2 3D textured geometry
-// (cube/flip/doors/window/gallery/rotate/orbit) and Tier 3 fragment-shader
-// distortions (ripple/vortex). Any other requested effect (including "morph",
-// which is vector-level) falls back to a crossfade with exact: false + warning.
+// (cube/flip/doors/window/gallery/rotate/orbit/checker) and Tier 3
+// fragment-shader distortions (ripple/vortex). Any other requested effect
+// (including "morph", which is vector-level) falls back to a crossfade with
+// exact: false + warning.
 
 import type {
   TransitionCapabilities,
@@ -35,6 +36,7 @@ export type WebGL2TransitionKind =
   | "gallery"
   | "rotate"
   | "orbit"
+  | "checker"
   | "ripple"
   | "vortex";
 
@@ -79,6 +81,7 @@ export const WEBGL2_TRANSITION_KINDS: readonly WebGL2TransitionKind[] =
     "gallery",
     "rotate",
     "orbit",
+    "checker",
     "ripple",
     "vortex",
   ]);
@@ -97,6 +100,7 @@ export const WEBGL2_EFFECT_TIERS: Readonly<
   gallery: 2,
   rotate: 2,
   orbit: 2,
+  checker: 2,
   ripple: 3,
   vortex: 3,
 });
@@ -880,6 +884,296 @@ function buildOrbitGeometry(
   addSlideOnOrbit(out, aspect, 1, -s * halfTurn * (1 - e), radius, false);
 }
 
+// ---------------------------------------------------------------------------
+// Checker: 3D board of flipping tiles over black gaps
+// ---------------------------------------------------------------------------
+
+/** Grid rows of the checkerboard tile board. */
+export const CHECKER_ROWS = 4;
+/** Fraction of each grid cell left empty as a black gap around its tile. */
+export const CHECKER_GAP = 0.06;
+/**
+ * Latest tile start delay as a fraction of the overall transition. Every
+ * tile then flips over the remaining (1 - CHECKER_MAX_DELAY) of progress, so
+ * tiles overlap and at p=0.5 roughly half face each slide.
+ */
+export const CHECKER_MAX_DELAY = 0.5;
+/** Tile slab half-thickness as a fraction of the shorter cell dimension. */
+export const CHECKER_DEPTH_FACTOR = 0.04;
+
+/**
+ * Deterministic checkerboard grid for a slide aspect ratio. Rows are fixed;
+ * columns grow with aspect so tiles stay roughly square (4:3 -> 6x4,
+ * 16:9 -> 8x4).
+ */
+export function checkerGrid(aspect: number): { cols: number; rows: number } {
+  const a =
+    typeof aspect === "number" && Number.isFinite(aspect) && aspect > 0
+      ? aspect
+      : 1;
+  const rows = CHECKER_ROWS;
+  const cols = Math.max(2, Math.ceil(rows * a));
+  return { cols, rows };
+}
+
+/**
+ * Start delay (0..CHECKER_MAX_DELAY) for the tile at (col, row).
+ *
+ * The wave sweeps along dir: l = left->right, r = right->left,
+ * u = bottom->top, d = top->bottom, with a checkerboard secondary offset on
+ * the perpendicular axis (alternating rows/columns run reversed). Missing or
+ * unknown directions normalize to "l" (left->right).
+ */
+export function checkerTileDelay(
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  dir: readonly [number, number],
+): number {
+  const xN = cols > 1 ? col / (cols - 1) : 0;
+  const yN = rows > 1 ? row / (rows - 1) : 0;
+  const horizontal = dir[0] !== 0;
+  let primary: number;
+  if (horizontal) {
+    primary = dir[0] < 0 ? xN : 1 - xN;
+  } else {
+    primary = dir[1] > 0 ? yN : 1 - yN;
+  }
+  const secondary = horizontal
+    ? (row & 1) === 0
+      ? yN
+      : 1 - yN
+    : (col & 1) === 0
+      ? xN
+      : 1 - xN;
+  const startNorm = 0.72 * primary + 0.28 * secondary;
+  return startNorm * CHECKER_MAX_DELAY;
+}
+
+/**
+ * Local flip phase of a tile: 0 = still showing "from", 1 = fully showing
+ * "to". Deterministic, monotonic in progress and pinned at both endpoints.
+ */
+export function checkerTilePhase(progress: number, delay: number): number {
+  const p = clampProgress(progress);
+  const span = 1 - CHECKER_MAX_DELAY;
+  const local = (p - delay) / span;
+  if (local <= 0) return 0;
+  if (local >= 1) return 1;
+  return local;
+}
+
+/**
+ * Flip axis for a tile: even checkerboard parity turns around the vertical
+ * (Y) axis, odd parity around the horizontal (X) axis.
+ */
+export function checkerTileAxis(col: number, row: number): "y" | "x" {
+  return ((col + row) & 1) === 0 ? "y" : "x";
+}
+
+function addTileSlab(
+  out: number[],
+  cx: number,
+  cy: number,
+  hw: number,
+  hh: number,
+  ht: number,
+  u0: number,
+  u1: number,
+  v0: number,
+  v1: number,
+  axis: "y" | "x",
+  angle: number,
+): void {
+  const transform: Transform3 =
+    axis === "y"
+      ? { rotY: angle, translate: [cx, cy, 0] }
+      : { rotX: angle, translate: [cx, cy, 0] };
+
+  // Front (+Z): outgoing slide, upright while the tile faces the camera.
+  addQuad(
+    out,
+    [
+      [-hw, -hh, ht],
+      [hw, -hh, ht],
+      [hw, hh, ht],
+      [-hw, hh, ht],
+    ],
+    [
+      [u0, v0],
+      [u1, v0],
+      [u1, v1],
+      [u0, v1],
+    ],
+    [0, 0, 1],
+    0,
+    transform,
+  );
+
+  // Back (-Z): incoming slide. UVs are mirrored on the flip axis so the
+  // incoming texture reads upright after the tile has turned 180 degrees.
+  if (axis === "y") {
+    addQuad(
+      out,
+      [
+        [-hw, -hh, -ht],
+        [hw, -hh, -ht],
+        [hw, hh, -ht],
+        [-hw, hh, -ht],
+      ],
+      [
+        [u1, v0],
+        [u0, v0],
+        [u0, v1],
+        [u1, v1],
+      ],
+      [0, 0, -1],
+      1,
+      transform,
+    );
+  } else {
+    addQuad(
+      out,
+      [
+        [-hw, -hh, -ht],
+        [hw, -hh, -ht],
+        [hw, hh, -ht],
+        [-hw, hh, -ht],
+      ],
+      [
+        [u0, v1],
+        [u1, v1],
+        [u1, v0],
+        [u0, v0],
+      ],
+      [0, 0, -1],
+      1,
+      transform,
+    );
+  }
+
+  // Dark slab edges, visible when a tile turns edge-on.
+  addQuad(
+    out,
+    [
+      [hw, -hh, -ht],
+      [hw, -hh, ht],
+      [hw, hh, ht],
+      [hw, hh, -ht],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    [1, 0, 0],
+    2,
+    transform,
+  );
+  addQuad(
+    out,
+    [
+      [-hw, -hh, -ht],
+      [-hw, -hh, ht],
+      [-hw, hh, ht],
+      [-hw, hh, -ht],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    [-1, 0, 0],
+    2,
+    transform,
+  );
+  addQuad(
+    out,
+    [
+      [-hw, hh, -ht],
+      [hw, hh, -ht],
+      [hw, hh, ht],
+      [-hw, hh, ht],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    [0, 1, 0],
+    2,
+    transform,
+  );
+  addQuad(
+    out,
+    [
+      [-hw, -hh, -ht],
+      [hw, -hh, -ht],
+      [hw, -hh, ht],
+      [-hw, -hh, ht],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    [0, -1, 0],
+    2,
+    transform,
+  );
+}
+
+/**
+ * Checker tile-flip: a grid of thin slabs over the black cleared background.
+ * Each tile flips 180 degrees from the outgoing texture (front) to the
+ * incoming texture (back), staggered in a checkerboard wave. Endpoints are
+ * handled by the renderer as an exact full-screen slide, so p=0/1 have no
+ * gaps or lighting attenuation.
+ */
+function buildCheckerGeometry(
+  out: number[],
+  p: number,
+  aspect: number,
+  dir: readonly [number, number],
+): void {
+  const { cols, rows } = checkerGrid(aspect);
+  const cellW = (2 * aspect) / cols;
+  const cellH = 2 / rows;
+  const hw = (cellW * (1 - CHECKER_GAP)) / 2;
+  const hh = (cellH * (1 - CHECKER_GAP)) / 2;
+  const ht = Math.min(cellW, cellH) * CHECKER_DEPTH_FACTOR;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const delay = checkerTileDelay(col, row, cols, rows, dir);
+      const phase = checkerTilePhase(p, delay);
+      const angle = Math.PI * easeInOut(phase);
+      const axis = checkerTileAxis(col, row);
+      const cx = -aspect + (col + 0.5) * cellW;
+      const cy = -1 + (row + 0.5) * cellH;
+      addTileSlab(
+        out,
+        cx,
+        cy,
+        hw,
+        hh,
+        ht,
+        col / cols,
+        (col + 1) / cols,
+        row / rows,
+        (row + 1) / rows,
+        axis,
+        angle,
+      );
+    }
+  }
+}
+
 function buildEffectGeometry(
   out: number[],
   kind: WebGL2TransitionKind,
@@ -908,6 +1202,9 @@ function buildEffectGeometry(
       break;
     case "orbit":
       buildOrbitGeometry(out, p, aspect, dir);
+      break;
+    case "checker":
+      buildCheckerGeometry(out, p, aspect, dir);
       break;
     default:
       // Flat effects are drawn by the 2D program; nothing to build here.

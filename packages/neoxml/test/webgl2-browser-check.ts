@@ -63,7 +63,7 @@ async function __runWebGL2Check() {
   const imageTo = { width: width, height: height, image: toCanvas };
   const allKinds = [
     "fade", "push", "wipe", "cube", "flip", "doors", "window",
-    "gallery", "rotate", "orbit", "ripple", "vortex",
+    "gallery", "rotate", "orbit", "checker", "ripple", "vortex",
   ];
 
   function measure(canvas, gl, renderer, request) {
@@ -125,6 +125,60 @@ async function __runWebGL2Check() {
     }
     renderer.dispose();
   }
+
+  // Checker probe: at p=0.5 the staggered tile flip should leave a mix of
+  // outgoing (red) and incoming (blue) tiles plus dark gaps / slab edges.
+  const checkerCanvas = document.createElement("canvas");
+  const checkerRenderer = createWebGL2TransitionRenderer(checkerCanvas);
+  const checkerGl = checkerCanvas.getContext("webgl2");
+  function probeChecker(progress, direction) {
+    const m = measure(checkerCanvas, checkerGl, checkerRenderer, {
+      effect: { kind: "checker", tier: 2, direction: direction },
+      progress: progress,
+      width: width,
+      height: height,
+      from: imageFrom,
+      to: imageTo,
+    });
+    let red = 0;
+    let blue = 0;
+    let dark = 0;
+    let other = 0;
+    if (!m.threw) {
+      const sxs = 24;
+      const sys = 14;
+      for (let gy = 0; gy < sys; gy++) {
+        for (let gx = 0; gx < sxs; gx++) {
+          const px = new Uint8Array(4);
+          const sx = Math.min(width - 1, Math.floor(((gx + 0.5) / sxs) * width));
+          const sy = Math.min(height - 1, Math.floor(((gy + 0.5) / sys) * height));
+          checkerGl.readPixels(sx, sy, 1, 1, checkerGl.RGBA, checkerGl.UNSIGNED_BYTE, px);
+          const r = px[0];
+          const g = px[1];
+          const b = px[2];
+          if (r + g + b < 24) dark++;
+          else if (r >= 140 && r > b + 40) red++;
+          else if (b >= 140 && b > r + 40) blue++;
+          else other++;
+        }
+      }
+    }
+    return Object.assign(
+      { direction: direction, red: red, blue: blue, dark: dark, other: other },
+      m,
+    );
+  }
+  out.checkerProbes = {
+    p0: probeChecker(0, "l"),
+    quarter: probeChecker(0.25, "l"),
+    mid: probeChecker(0.5, "l"),
+    threeQuarter: probeChecker(0.75, "l"),
+    p1: probeChecker(1, "l"),
+    dirs: ["l", "r", "u", "d"].map(function (d) {
+      return probeChecker(0.5, d);
+    }),
+  };
+  checkerRenderer.dispose();
 
   // Fallback for morph / unknown kinds: fade with exact:false + warning.
   const fbCanvas = document.createElement("canvas");
@@ -441,6 +495,7 @@ try {
       "gallery",
       "rotate",
       "orbit",
+      "checker",
       "ripple",
       "vortex",
     ];
@@ -468,9 +523,63 @@ try {
       }
       check(reddish(p0.pixel), `${kind} p=0 center is red`, p0.pixel);
       check(bluish(p1.pixel), `${kind} p=1 center is blue`, p1.pixel);
-      check(nonBlank(pMid.pixel), `${kind} p=0.5 center non-blank`, pMid.pixel);
+      if (kind === "checker") {
+        // The exact center frequently falls on a black grid gap mid-transition;
+        // the staggered content is verified by the checker probes below.
+        check(
+          nonBlank(pMid.pixel) || (data.checkerProbes?.mid?.red ?? 0) + (data.checkerProbes?.mid?.blue ?? 0) > 0,
+          `${kind} p=0.5 has tile content`,
+          pMid.pixel,
+        );
+      } else {
+        check(nonBlank(pMid.pixel), `${kind} p=0.5 center non-blank`, pMid.pixel);
+      }
       log(
         `${kind.padEnd(8)} p0=${JSON.stringify(p0.pixel)} p.5=${JSON.stringify(pMid.pixel)} p1=${JSON.stringify(p1.pixel)}`,
+      );
+    }
+
+    // Checker tile-flip: exact endpoints, staggered mix at midpoint, black gaps,
+    // and all four direction waves.
+    const cp = data.checkerProbes;
+    check(!!cp, "checker probes present");
+    if (cp) {
+      const total = 24 * 14;
+      check(
+        cp.p0.red === total && cp.p0.blue === 0 && cp.p0.dark === 0,
+        "checker p=0 is the full outgoing frame",
+        cp.p0,
+      );
+      check(
+        cp.p1.blue === total && cp.p1.red === 0 && cp.p1.dark === 0,
+        "checker p=1 is the full incoming frame",
+        cp.p1,
+      );
+      check(
+        cp.mid.red > 0 && cp.mid.blue > 0,
+        "checker p=0.5 mixes outgoing and incoming tiles",
+        cp.mid,
+      );
+      check(cp.mid.dark > 0, "checker p=0.5 shows dark gaps/edges", cp.mid);
+      check(
+        cp.quarter.red > 0 && cp.quarter.dark > 0 && cp.quarter.blue === 0,
+        "checker p=0.25 is early in the flip",
+        cp.quarter,
+      );
+      check(
+        cp.threeQuarter.blue > 0 && cp.threeQuarter.dark > 0 && cp.threeQuarter.red === 0,
+        "checker p=0.75 is late in the flip",
+        cp.threeQuarter,
+      );
+      for (const d of cp.dirs ?? []) {
+        check(
+          d.red > 0 && d.blue > 0,
+          `checker direction ${d.direction} staggers tiles`,
+          d,
+        );
+      }
+      log(
+        `checker  p0=${JSON.stringify(cp.p0.pixel)} p.5=${JSON.stringify(cp.mid.pixel)} p1=${JSON.stringify(cp.p1.pixel)} grid p0=${cp.p0.red}r/${cp.p0.blue}b mid=${cp.mid.red}r/${cp.mid.blue}b/${cp.mid.dark}dark q=${cp.quarter.red}r/${cp.quarter.blue}b 3q=${cp.threeQuarter.red}r/${cp.threeQuarter.blue}b`,
       );
     }
 
@@ -584,9 +693,21 @@ try {
       midCount += 1;
       check(c.threw === null, `mid ${c.kind}/${c.direction} no throw`, c.threw);
       check(c.glError === 0, `mid ${c.kind}/${c.direction} gl error 0`, c.glError);
-      check(nonBlank(c.pixel), `mid ${c.kind}/${c.direction} non-blank`, c.pixel);
+      if (c.kind === "checker") {
+        // Center of the checker board can be a black gap; use the grid probe.
+        const probe = (data.checkerProbes?.dirs ?? []).find(
+          (d: any) => d.direction === c.direction,
+        );
+        check(
+          !!probe && probe.red > 0 && probe.blue > 0,
+          `mid checker/${c.direction} staggered tiles`,
+          probe,
+        );
+      } else {
+        check(nonBlank(c.pixel), `mid ${c.kind}/${c.direction} non-blank`, c.pixel);
+      }
     }
-    log(`direction sweep: ${midCount} midpoint renders checked (l/r/u/d x 12 effects)`);
+    log(`direction sweep: ${midCount} midpoint renders checked (l/r/u/d x ${kinds.length} effects)`);
     if (failures > 0) {
       console.error(`[webgl2-browser] FAIL: ${failures} assertion(s) failed`);
       exitCode = 1;
