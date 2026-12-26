@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  CHECKER_GAP,
+  CHECKER_MAX_DELAY,
+  CHECKER_ROWS,
   WEBGL2_EFFECT_TIERS,
   WEBGL2_TRANSITION_CAPABILITIES,
   WEBGL2_TRANSITION_KINDS,
+  checkerGrid,
+  checkerTileAxis,
+  checkerTileDelay,
+  checkerTilePhase,
   clampProgress,
   createWebGL2TransitionRenderer,
   directionVector,
@@ -48,6 +55,7 @@ describe("WebGL2 transition capabilities", () => {
       "gallery",
       "rotate",
       "orbit",
+      "checker",
       "ripple",
       "vortex",
     ]);
@@ -71,6 +79,7 @@ describe("WebGL2 transition capabilities", () => {
     expect(getWebGL2EffectTier("push")).toBe(0);
     expect(getWebGL2EffectTier("wipe")).toBe(0);
     expect(getWebGL2EffectTier("cube")).toBe(2);
+    expect(getWebGL2EffectTier("checker")).toBe(2);
     expect(getWebGL2EffectTier("ripple")).toBe(3);
     expect(getWebGL2EffectTier("vortex")).toBe(3);
     expect(getWebGL2EffectTier("morph")).toBeUndefined();
@@ -157,6 +166,13 @@ describe("resolveWebGL2Effect", () => {
 
     const tier2 = { maxTier: 2 as const, fallback: true };
     expect(resolveWebGL2Effect("cube", tier2)).toEqual({ kind: "cube", exact: true });
+    expect(resolveWebGL2Effect("checker", tier1).kind).toBe("fade");
+    expect(resolveWebGL2Effect("checker", tier1).exact).toBe(false);
+    expect(resolveWebGL2Effect("checker", tier1).warning).toContain("tier 2");
+    expect(resolveWebGL2Effect("checker", tier2)).toEqual({
+      kind: "checker",
+      exact: true,
+    });
     expect(resolveWebGL2Effect("ripple", tier2)).toEqual({
       kind: "fade",
       exact: false,
@@ -248,6 +264,109 @@ describe("direction helpers", () => {
     expect(directionVector("u")).toEqual([0, 1]);
     expect(directionVector("d")).toEqual([0, -1]);
     expect(directionVector(undefined)).toEqual([-1, 0]);
+  });
+});
+
+describe("checker tile-flip scheduling", () => {
+  test("grid dimensions track aspect ratio (4:3 -> 6x4, 16:9 -> 8x4)", () => {
+    expect(checkerGrid(4 / 3)).toEqual({ cols: 6, rows: CHECKER_ROWS });
+    expect(checkerGrid(16 / 9)).toEqual({ cols: 8, rows: CHECKER_ROWS });
+    expect(checkerGrid(1)).toEqual({ cols: 4, rows: 4 });
+    expect(checkerGrid(NaN)).toEqual({ cols: 4, rows: 4 });
+    expect(checkerGrid(-2)).toEqual({ cols: 4, rows: 4 });
+  });
+
+  test("tile delays are deterministic, within range and direction-sensitive", () => {
+    const cols = 8;
+    const rows = 4;
+    const l = directionVector("l");
+    const r = directionVector("r");
+    const u = directionVector("u");
+    const d = directionVector("d");
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const dl = checkerTileDelay(col, row, cols, rows, l);
+        expect(dl).toBe(checkerTileDelay(col, row, cols, rows, l));
+        expect(dl).toBeGreaterThanOrEqual(0);
+        expect(dl).toBeLessThanOrEqual(CHECKER_MAX_DELAY);
+        // Reversing the direction mirrors the start time.
+        const dr = checkerTileDelay(cols - 1 - col, row, cols, rows, r);
+        expect(dr).toBeCloseTo(dl, 12);
+      }
+    }
+    // "l" sweeps left -> right, "r" right -> left.
+    expect(checkerTileDelay(0, 0, cols, rows, l)).toBeLessThan(
+      checkerTileDelay(cols - 1, 0, cols, rows, l),
+    );
+    expect(checkerTileDelay(cols - 1, 0, cols, rows, r)).toBeLessThan(
+      checkerTileDelay(0, 0, cols, rows, r),
+    );
+    // "u" sweeps bottom -> top, "d" top -> bottom (row 0 is the bottom row).
+    expect(checkerTileDelay(0, 0, cols, rows, u)).toBeLessThan(
+      checkerTileDelay(0, rows - 1, cols, rows, u),
+    );
+    expect(checkerTileDelay(0, rows - 1, cols, rows, d)).toBeLessThan(
+      checkerTileDelay(0, 0, cols, rows, d),
+    );
+    // Checkerboard stagger: adjacent rows in a column do not start together.
+    const a = checkerTileDelay(2, 0, cols, rows, l);
+    const b = checkerTileDelay(2, 2, cols, rows, l);
+    expect(Math.abs(a - b)).toBeGreaterThan(0);
+  });
+
+  test("tile phases pin endpoints, are monotonic and finish by p=1", () => {
+    const cols = 6;
+    const rows = 4;
+    const dir = directionVector("l");
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const delay = checkerTileDelay(col, row, cols, rows, dir);
+        expect(checkerTilePhase(0, delay)).toBe(0);
+        expect(checkerTilePhase(1, delay)).toBe(1);
+        expect(checkerTilePhase(2, delay)).toBe(1);
+        expect(checkerTilePhase(-1, delay)).toBe(0);
+        let prev = -1;
+        for (let i = 0; i <= 20; i++) {
+          const phase = checkerTilePhase(i / 20, delay);
+          expect(phase).toBeGreaterThanOrEqual(prev);
+          expect(phase).toBeGreaterThanOrEqual(0);
+          expect(phase).toBeLessThanOrEqual(1);
+          prev = phase;
+        }
+      }
+    }
+  });
+
+  test("midpoint staggers tiles between from and to", () => {
+    const cols = 8;
+    const rows = 4;
+    const dir = directionVector("l");
+    let early = 0;
+    let late = 0;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const delay = checkerTileDelay(col, row, cols, rows, dir);
+        const phase = checkerTilePhase(0.5, delay);
+        if (phase < 0.5) early += 1;
+        else if (phase > 0.5) late += 1;
+      }
+    }
+    expect(early).toBeGreaterThan(0);
+    expect(late).toBeGreaterThan(0);
+    expect(early + late).toBeGreaterThan(cols * rows * 0.5);
+  });
+
+  test("tile flip axes alternate by checkerboard parity", () => {
+    expect(checkerTileAxis(0, 0)).toBe("y");
+    expect(checkerTileAxis(1, 0)).toBe("x");
+    expect(checkerTileAxis(0, 1)).toBe("x");
+    expect(checkerTileAxis(1, 1)).toBe("y");
+    expect(checkerTileAxis(2, 1)).toBe("x");
+  });
+
+  test("checker gap stays a sane fraction of the cell", () => {
+    expect(CHECKER_GAP).toBeGreaterThan(0);
+    expect(CHECKER_GAP).toBeLessThan(0.2);
   });
 });
 
