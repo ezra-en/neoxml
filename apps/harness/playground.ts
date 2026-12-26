@@ -1,14 +1,20 @@
 // Interactive playground: animation timeline sampling + transition compositors.
 import {
+  AnimationPlayer,
   Presentation,
   SceneBuilder,
   classifyTransition,
+  mediaAt,
   sampleMorphScene,
-  sampleSlideAt,
+  type ActiveMediaCue,
+  type PlayerState,
+  type SlideMediaCue,
   type SlideScene,
+  type SlideTimeline,
   type TransitionDescriptor,
   type TransitionFrameSource,
 } from "../../packages/neoxml/src/index.ts";
+import { DomMediaStore } from "../../packages/neoxml/src/media/dom.ts";
 import {
   ImageStore,
   createCanvasTextMeasurer,
@@ -60,10 +66,18 @@ const animSpeedSelect = $<HTMLSelectElement>("anim-speed");
 const animCanvas = $<HTMLCanvasElement>("anim-canvas");
 const animMsg = $<HTMLDivElement>("anim-msg");
 const animPlayBtn = $<HTMLButtonElement>("anim-play");
+const animNextStepBtn = $<HTMLButtonElement>("anim-next-step");
+const animNextBtn = $<HTMLButtonElement>("anim-next");
+const animTriggerBtn = $<HTMLButtonElement>("anim-trigger");
 const animRestartBtn = $<HTMLButtonElement>("anim-restart");
 const animScrub = $<HTMLInputElement>("anim-scrub");
 const animTimeLabel = $<HTMLSpanElement>("anim-time");
+const animStatus = $<HTMLDivElement>("anim-status");
 const animMeta = $<HTMLDivElement>("anim-meta");
+const animSteps = $<HTMLDivElement>("anim-steps");
+const animMuteBtn = $<HTMLButtonElement>("anim-mute");
+const animMediaStatus = $<HTMLDivElement>("anim-media-status");
+const animMediaList = $<HTMLDivElement>("anim-media");
 
 const trFromSelect = $<HTMLSelectElement>("tr-from");
 const trToSelect = $<HTMLSelectElement>("tr-to");
@@ -78,6 +92,7 @@ const trRestartBtn = $<HTMLButtonElement>("tr-restart");
 const trScrub = $<HTMLInputElement>("tr-scrub");
 const trTimeLabel = $<HTMLSpanElement>("tr-time");
 const trStatus = $<HTMLDivElement>("tr-status");
+const trMedia = $<HTMLDivElement>("tr-media");
 
 // Text measurer for Canvas2D
 const measureCanvas = document.createElement("canvas");
@@ -143,133 +158,585 @@ function renderSceneToCanvas(scene: SlideScene, canvas: HTMLCanvasElement): HTML
 }
 
 // ---------------------------------------------------------------------------
-// Animation player
+// Animation player + media playback
 // ---------------------------------------------------------------------------
 let animScene: SlideScene | undefined;
-let animTime = 0;
-let animMaxMs = 0;
-let animPlaying = false;
+let animPlayer: AnimationPlayer | undefined;
 let animRaf = 0;
 let animLast = 0;
 let animToken = 0;
 
+let animMedia: DomMediaStore | undefined;
+let animMediaCues: readonly SlideMediaCue[] = [];
+let animMediaPrepared = 0;
+let animMediaFailed: { id: string; error: string }[] = [];
+let animMediaPreparing = false;
+let animMediaSyncError: string | undefined;
+let animMediaStatusHtml = "";
+let animMuted = false;
+let animActiveMedia: ActiveMediaCue[] = [];
+let animStepEls: HTMLElement[] = [];
+interface AnimMediaItemEl {
+  root: HTMLDivElement;
+  stateEl: HTMLSpanElement;
+  lastKey: string;
+}
+const animMediaItemEls = new Map<string, AnimMediaItemEl>();
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function isAnimPlayable(player: AnimationPlayer | undefined): boolean {
+  if (!player) return false;
+  const timeline = player.timeline;
+  if (!timeline || timeline.tracks.length === 0) return false;
+  return player.state.durationMs > 0 || timeline.steps.length > 0;
+}
+
+function disposeAnimMedia(): void {
+  if (animMedia) {
+    try {
+      animMedia.dispose();
+    } catch {
+      // Disposal must never break slide switching.
+    }
+    animMedia = undefined;
+  }
+  animMediaCues = [];
+  animMediaPrepared = 0;
+  animMediaFailed = [];
+  animMediaPreparing = false;
+  animMediaSyncError = undefined;
+  animMediaStatusHtml = "";
+  animActiveMedia = [];
+  animMediaItemEls.clear();
+  animMediaList.innerHTML = "";
+}
+
+function resetAnimTransport(): void {
+  animPlayBtn.disabled = true;
+  animNextStepBtn.hidden = true;
+  animNextStepBtn.disabled = true;
+  animNextBtn.disabled = true;
+  animTriggerBtn.hidden = true;
+  animTriggerBtn.disabled = true;
+  animTriggerBtn.textContent = "Trigger";
+  delete animTriggerBtn.dataset.nodeId;
+  animRestartBtn.disabled = true;
+  animScrub.disabled = true;
+  animScrub.value = "0";
+  animTimeLabel.textContent = "0.00 / 0.00s";
+  animMuteBtn.disabled = true;
+  animMuteBtn.textContent = animMuted ? "Unmute" : "Mute";
+  animMuteBtn.setAttribute("aria-pressed", String(animMuted));
+  animMeta.innerHTML = "";
+  animSteps.innerHTML = "";
+  animSteps.hidden = true;
+  animStepEls = [];
+}
+
+function setAnimLoading(message: string): void {
+  resetAnimTransport();
+  disposeAnimMedia();
+  animMediaStatusHtml = "";
+  animStatus.dataset.status = "loading";
+  animStatus.innerHTML = `<span class="pill">loading</span> <span>${escapeHtml(message)}</span>`;
+  animMediaStatus.textContent = "Loading slide…";
+}
+
+function renderAnimMeta(scene: SlideScene, durationMs: number): void {
+  const timeline = scene.timeline;
+  const parts: string[] = [];
+  if (timeline && timeline.tracks.length > 0) {
+    const steps = timeline.steps;
+    parts.push(`<span class="pill">${timeline.tracks.length} tracks</span>`);
+    parts.push(`<span class="pill">${steps.length} step${steps.length === 1 ? "" : "s"}</span>`);
+    const auto = steps.filter((s) => s.trigger === "auto").length;
+    const click = steps.filter((s) => s.trigger === "click").length;
+    const interactive = steps.filter((s) => s.trigger === "interactive").length;
+    const kinds: string[] = [];
+    if (auto > 0) kinds.push(`${auto} auto`);
+    if (click > 0) kinds.push(`${click} click`);
+    if (interactive > 0) kinds.push(`${interactive} interactive`);
+    if (kinds.length > 0) parts.push(`<span class="pill">${kinds.join(" · ")}</span>`);
+    const triggers = [...new Set(
+      steps
+        .map((s) => s.triggerNodeId)
+        .filter((id): id is string => id !== undefined && id.length > 0),
+    )];
+    if (triggers.length > 0) {
+      const shown = triggers.slice(0, 4).map((id) => `<code>${escapeHtml(id)}</code>`).join(", ");
+      parts.push(
+        `<span class="pill ok">triggers: ${shown}${triggers.length > 4 ? ` +${triggers.length - 4}` : ""}</span>`,
+      );
+    }
+    parts.push(`<span class="pill">${fmtDuration(durationMs)}</span>`);
+    if (timeline.warnings.length > 0) {
+      parts.push(`<span class="pill warn">${timeline.warnings.length} timeline warnings</span>`);
+    }
+  } else {
+    parts.push('<span class="pill warn">no p:timing on this slide</span>');
+  }
+  if (scene.warnings.length > 0) {
+    parts.push(`<span class="pill warn">${scene.warnings.length} scene warning(s)</span>`);
+  }
+  const cues = scene.media ?? [];
+  if (cues.length > 0) {
+    parts.push(`<span class="pill">${cues.length} media cue${cues.length === 1 ? "" : "s"}</span>`);
+  }
+  animMeta.innerHTML = parts.join(" ");
+}
+
+function renderStepList(timeline: SlideTimeline | undefined): void {
+  animSteps.innerHTML = "";
+  animStepEls = [];
+  const steps = timeline?.steps ?? [];
+  if (steps.length === 0) {
+    animSteps.hidden = true;
+    return;
+  }
+  animSteps.hidden = false;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (!step) continue;
+    const row = document.createElement("div");
+    row.className = "step-row";
+    row.dataset.stepIndex = String(i);
+    row.dataset.trigger = step.trigger;
+    const endMs = step.startMs + step.durationMs;
+    const section = [
+      `<span class="step-idx">${i + 1}</span>`,
+      `<span class="pill step-${escapeHtml(step.trigger)}">${escapeHtml(step.trigger)}</span>`,
+      `<span class="step-range">${fmtMs(step.startMs)}–${fmtMs(endMs)}s</span>`,
+      `<span class="step-extra">${step.trackIds.length} track${step.trackIds.length === 1 ? "" : "s"}</span>`,
+    ];
+    if (step.triggerNodeId) {
+      section.push(
+        `<span class="step-trigger">trigger <strong>${escapeHtml(step.triggerNodeId)}</strong></span>`,
+      );
+    }
+    row.innerHTML = section.join(" ");
+    animSteps.appendChild(row);
+    animStepEls.push(row);
+  }
+}
+
+function renderMediaList(cues: readonly SlideMediaCue[]): void {
+  animMediaList.innerHTML = "";
+  animMediaItemEls.clear();
+  for (const cue of cues) {
+    const root = document.createElement("div");
+    root.className = "media-item";
+    root.dataset.cueId = cue.id;
+    root.dataset.kind = cue.kind;
+
+    const kindPill = document.createElement("span");
+    kindPill.className = `pill${cue.kind === "video" ? " ok" : ""}`;
+    kindPill.textContent = cue.kind;
+
+    const part = document.createElement("span");
+    part.className = "media-part";
+    part.title = `${cue.id} · ${cue.partName}`;
+    const partName = document.createElement("span");
+    partName.className = "media-name";
+    partName.textContent = cue.partName;
+    const meta = document.createElement("span");
+    meta.className = "media-meta";
+    const startText = cue.startMs !== undefined ? `${fmtMs(cue.startMs)}s` : "—";
+    const durText = cue.durationMs !== undefined
+      ? `${fmtMs(cue.durationMs)}s`
+      : cue.loop === true
+        ? "loop"
+        : "—";
+    meta.textContent = ` · start ${startText} · dur ${durText}${cue.loop === true ? " · loop" : ""}`;
+    part.append(partName, meta);
+
+    const stateEl = document.createElement("span");
+    stateEl.className = "media-state";
+    stateEl.textContent = "preparing";
+    root.append(kindPill, part, stateEl);
+    animMediaList.appendChild(root);
+    animMediaItemEls.set(cue.id, {
+      root,
+      stateEl,
+      lastKey: "preparing|false",
+    });
+  }
+}
+
+function updateAnimMediaUi(playing: boolean): void {
+  const activeById = new Map<string, ActiveMediaCue>();
+  for (const entry of animActiveMedia) activeById.set(entry.cue.id, entry);
+  const failedIds = new Set(animMediaFailed.map((f) => f.id));
+
+  for (const cue of animMediaCues) {
+    const item = animMediaItemEls.get(cue.id);
+    if (!item) continue;
+    const entry = activeById.get(cue.id);
+    const failed = failedIds.has(cue.id);
+    let label = "inactive";
+    let activeClass = false;
+    let playingClass = false;
+    if (failed) {
+      label = "failed";
+    } else if (animMediaPreparing) {
+      label = "preparing";
+    } else if (entry) {
+      activeClass = true;
+      if (entry.playing) {
+        playingClass = playing;
+        label = playing ? "active · playing" : "active · paused";
+      } else if (entry.ended) {
+        label = "active · ended";
+      } else {
+        label = "active · held";
+      }
+    } else if (cue.startMs !== undefined) {
+      label = "queued";
+    } else if (!animMedia) {
+      label = "not prepared";
+    }
+    const key = `${label}|${failed}|${activeClass}|${playingClass}`;
+    if (key !== item.lastKey) {
+      item.lastKey = key;
+      item.stateEl.textContent = label;
+      item.root.classList.toggle("active", activeClass && !failed);
+      item.root.classList.toggle("playing", playingClass && !failed);
+      item.root.classList.toggle("failed", failed);
+    }
+  }
+
+  let html = "";
+  if (animMediaCues.length === 0) {
+    html = "No embedded media cues on this slide.";
+  } else if (animMediaPreparing) {
+    html =
+      `<span class="pill">${animMediaCues.length} cue${animMediaCues.length === 1 ? "" : "s"}</span>` +
+      `<span>preparing media…</span>`;
+  } else {
+    const parts: string[] = [];
+    parts.push(`<span class="pill">${animMediaCues.length} cue${animMediaCues.length === 1 ? "" : "s"}</span>`);
+    parts.push(`<span class="pill ok">${animMediaPrepared} prepared</span>`);
+    if (animMediaFailed.length > 0) {
+      parts.push(`<span class="pill warn">${animMediaFailed.length} failed</span>`);
+    }
+    parts.push(`<span class="pill">${animActiveMedia.length} active</span>`);
+    if (!animMedia) parts.push('<span class="pill warn">no media store</span>');
+    if (animMuted) parts.push('<span class="pill">muted</span>');
+    const anyPlaying = animActiveMedia.some((entry) => entry.playing);
+    if (anyPlaying) parts.push(playing ? "playing" : "paused");
+    html = parts.join(" ");
+    if (animMediaSyncError) {
+      html += `<div class="media-fail">sync: ${escapeHtml(animMediaSyncError)}</div>`;
+    }
+    for (const failure of animMediaFailed) {
+      html += `<div class="media-fail">${escapeHtml(failure.id)}: ${escapeHtml(failure.error)}</div>`;
+    }
+  }
+  if (html !== animMediaStatusHtml) {
+    animMediaStatusHtml = html;
+    animMediaStatus.innerHTML = html;
+  }
+}
+
+function syncAnimMedia(state: PlayerState): void {
+  const playing = state.status === "playing";
+  if (animMediaCues.length === 0) {
+    animActiveMedia = [];
+    updateAnimMediaUi(playing);
+    return;
+  }
+  if (animMedia && !animMediaPreparing) {
+    try {
+      animActiveMedia = animMedia.sync(animMediaCues, state.timeMs, {
+        playing,
+        muted: animMuted,
+      });
+      animMediaSyncError = undefined;
+    } catch (err) {
+      animMediaSyncError = err instanceof Error ? err.message : String(err);
+      animActiveMedia = mediaAt(animMediaCues, state.timeMs);
+    }
+  } else {
+    animActiveMedia = mediaAt(animMediaCues, state.timeMs);
+  }
+  updateAnimMediaUi(playing);
+}
+
 function updateAnimUi(): void {
-  animScrub.value = animMaxMs > 0 ? String(Math.round((animTime / animMaxMs) * 1000)) : "0";
-  animTimeLabel.textContent = `${fmtMs(animTime)} / ${fmtMs(animMaxMs)}s`;
-  animPlayBtn.textContent = animPlaying ? "Pause" : animTime >= animMaxMs && animMaxMs > 0 ? "Replay" : "Play";
+  const player = animPlayer;
+  if (!player || !animScene) {
+    resetAnimTransport();
+    return;
+  }
+  const state = player.state;
+  const timeline = player.timeline;
+  const stepsTotal = timeline?.steps.length ?? 0;
+  const hasTracks = !!timeline && timeline.tracks.length > 0;
+  const playable = isAnimPlayable(player);
+
+  animPlayBtn.disabled = !playable;
+  animPlayBtn.textContent =
+    state.status === "playing" ? "Pause" : state.status === "ended" && playable ? "Replay" : "Play";
+  animRestartBtn.disabled = !playable;
+  animNextBtn.disabled = !state.canAdvance;
+  animNextBtn.title = state.canAdvance
+    ? "Advance to the next animation step"
+    : "No further step to advance to";
+  animScrub.disabled = state.durationMs <= 0;
+  animScrub.value =
+    state.durationMs > 0 ? String(Math.round((state.timeMs / state.durationMs) * 1000)) : "0";
+  animTimeLabel.textContent = `${fmtMs(state.timeMs)} / ${fmtMs(state.durationMs)}s`;
+
+  const waiting = state.status === "waiting";
+  animNextStepBtn.hidden = !waiting;
+  animNextStepBtn.disabled = !(waiting && state.canAdvance);
+  animNextStepBtn.title = waiting
+    ? "player.next() — start the next step"
+    : "Only available while waiting at a step boundary";
+
+  if (waiting && state.triggerNodeId) {
+    animTriggerBtn.hidden = false;
+    animTriggerBtn.disabled = false;
+    animTriggerBtn.textContent = `Trigger ${state.triggerNodeId}`;
+    animTriggerBtn.dataset.nodeId = state.triggerNodeId;
+    animTriggerBtn.title = `player.trigger(${JSON.stringify(state.triggerNodeId)})`;
+  } else {
+    animTriggerBtn.hidden = true;
+    animTriggerBtn.disabled = true;
+    animTriggerBtn.textContent = "Trigger";
+    delete animTriggerBtn.dataset.nodeId;
+    animTriggerBtn.title = "";
+  }
+
+  animMuteBtn.disabled = animMediaCues.length === 0;
+  animMuteBtn.textContent = animMuted ? "Unmute" : "Mute";
+  animMuteBtn.setAttribute("aria-pressed", String(animMuted));
+  animMuteBtn.title = animMuted ? "Media is muted" : "Mute media playback";
+
+  const stepText = stepsTotal === 0
+    ? hasTracks
+      ? `0/0`
+      : "—"
+    : `${state.stepIndex >= 0 ? state.stepIndex + 1 : 0}/${stepsTotal}`;
+  const kindText = state.stepKind ?? (hasTracks ? "none" : "no timeline");
+  let statusHtml =
+    `<span class="pill state-${escapeHtml(state.status)}" data-role="player-status">${escapeHtml(state.status)}</span>` +
+    ` <span>t <strong>${fmtMs(state.timeMs)}s</strong> / ${fmtMs(state.durationMs)}s</span>` +
+    ` <span>· step <strong>${stepText}</strong></span>` +
+    ` <span>· kind <strong>${escapeHtml(kindText)}</strong></span>`;
+  if (state.triggerNodeId) {
+    statusHtml += ` <span>· trigger <strong>${escapeHtml(state.triggerNodeId)}</strong></span>`;
+  }
+  if (waiting) {
+    statusHtml += state.triggerNodeId
+      ? ' <span class="pill warn">waiting for trigger</span>'
+      : ' <span class="pill warn">waiting · click Next step</span>';
+  } else if (state.status === "ended") {
+    statusHtml += ` <span class="pill">complete${playable ? " · Replay restarts" : ""}</span>`;
+  } else if (!hasTracks) {
+    statusHtml += ' <span class="pill warn">no timeline</span>';
+  }
+  if (animMediaFailed.length > 0) {
+    statusHtml += ` <span class="pill warn">${animMediaFailed.length} media failed</span>`;
+  }
+  animStatus.dataset.status = state.status;
+  animStatus.innerHTML = statusHtml;
+
+  for (let i = 0; i < animStepEls.length; i++) {
+    const row = animStepEls[i];
+    if (!row) continue;
+    row.classList.toggle("active", i === state.stepIndex);
+    row.classList.toggle("waiting", waiting && i === state.stepIndex);
+    row.classList.toggle(
+      "done",
+      state.status === "ended" || (state.stepIndex >= 0 && i < state.stepIndex),
+    );
+  }
 }
 
 function drawAnimFrame(): void {
-  if (!deck || !animScene) return;
-  const sampled = sampleSlideAt(animScene, animTime);
+  if (!deck || !animScene || !animPlayer) return;
+  const sampled = animPlayer.sample();
   setCanvasSize(animCanvas, animScene.width, animScene.height);
   const ctx = animCanvas.getContext("2d", { alpha: false });
   if (!ctx) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   renderSlide(ctx, sampled, { images: deck.images });
   hideMsg(animMsg);
+  syncAnimMedia(animPlayer.state);
 }
 
 function stopAnimLoop(): void {
-  animPlaying = false;
   if (animRaf) cancelAnimationFrame(animRaf);
   animRaf = 0;
 }
 
 function stepAnim(now: number): void {
-  if (!animPlaying) return;
-  const dt = Math.min(100, now - animLast);
+  animRaf = 0;
+  const player = animPlayer;
+  if (!player) return;
+  const dt = Math.max(0, Math.min(100, now - animLast));
   animLast = now;
   const speed = Number(animSpeedSelect.value) || 1;
-  animTime += dt * speed;
-  if (animTime >= animMaxMs) {
-    animTime = animMaxMs;
-    stopAnimLoop();
-    drawAnimFrame();
-    updateAnimUi();
-    return;
-  }
+  player.tick(dt * speed);
   drawAnimFrame();
   updateAnimUi();
-  animRaf = requestAnimationFrame(stepAnim);
+  if (animPlayer === player && player.state.status === "playing") {
+    animRaf = requestAnimationFrame(stepAnim);
+  }
 }
 
-function startAnim(): void {
-  if (!animScene || animMaxMs <= 0) return;
-  if (animTime >= animMaxMs) animTime = 0;
-  animPlaying = true;
-  animLast = performance.now();
-  animRaf = requestAnimationFrame(stepAnim);
+function driveAnim(action: () => void): void {
+  const player = animPlayer;
+  if (!player) return;
+  action();
+  if (animPlayer !== player) return;
+  if (player.state.status === "playing") {
+    if (!animRaf) {
+      animLast = performance.now();
+      animRaf = requestAnimationFrame(stepAnim);
+    }
+  } else {
+    stopAnimLoop();
+  }
+  drawAnimFrame();
   updateAnimUi();
 }
 
 async function selectAnimSlide(index: number): Promise<void> {
   const token = ++animToken;
   stopAnimLoop();
+  animPlayer = undefined;
   animScene = undefined;
-  animTime = 0;
-  animMaxMs = 0;
-  animPlayBtn.disabled = true;
-  animRestartBtn.disabled = true;
-  animScrub.disabled = true;
-  animMeta.textContent = "";
+  setAnimLoading(`Building slide ${index}…`);
   showMsg(animMsg, `Building slide ${index}…`);
   try {
     const scene = await getScene(index);
     if (token !== animToken) return;
     animScene = scene;
-    const tl = scene.timeline;
-    const total = tl?.durationMs ?? 0;
-    animMaxMs = Math.max(0, Math.min(total, 15000));
-    animTime = 0;
-    const parts: string[] = [];
-    if (tl && tl.tracks.length > 0) {
-      parts.push(`<span class="pill">${tl.tracks.length} tracks</span>`);
-      parts.push(`<span class="pill">${tl.steps.length} click steps</span>`);
-      parts.push(`<span class="pill">${tl.tracks.filter((t) => t.trigger === "click").length} click-triggered</span>`);
-      if (tl.warnings.length > 0) parts.push(`<span class="pill warn">${tl.warnings.length} timeline warnings</span>`);
-      if (total > 15000) parts.push(`<span class="pill">full ${fmtDuration(total)} · preview capped at 15s</span>`);
-      animPlayBtn.disabled = animMaxMs <= 0;
-      animRestartBtn.disabled = animMaxMs <= 0;
-      animScrub.disabled = animMaxMs <= 0;
-    } else {
-      parts.push('<span class="pill warn">no p:timing on this slide</span>');
+    const player = new AnimationPlayer(scene, { stopAtSteps: true });
+    animPlayer = player;
+    const timeline = scene.timeline;
+    const hasTracks = !!timeline && timeline.tracks.length > 0;
+    renderAnimMeta(scene, player.state.durationMs);
+    renderStepList(hasTracks ? timeline : undefined);
+
+    const cues = scene.media ?? [];
+    animMediaCues = cues;
+    if (cues.length > 0 && deck) {
+      let store: DomMediaStore | undefined;
+      try {
+        store = new DomMediaStore(deck.presentation.pkg);
+      } catch (err) {
+        animMediaFailed = cues.map((cue) => ({
+          id: cue.id,
+          error: err instanceof Error ? err.message : String(err),
+        }));
+        renderMediaList(cues);
+      }
+      if (store) {
+        animMedia = store;
+        animMediaPreparing = true;
+        animMediaStatusHtml = "";
+        renderMediaList(cues);
+        updateAnimMediaUi(false);
+        try {
+          const result = await store.prepare(cues);
+          if (token !== animToken) {
+            if (animMedia === store) disposeAnimMedia();
+            else store.dispose();
+            return;
+          }
+          animMediaPrepared = result.prepared;
+          animMediaFailed = result.failed;
+        } catch (err) {
+          if (token !== animToken) {
+            if (animMedia === store) disposeAnimMedia();
+            else store.dispose();
+            return;
+          }
+          animMediaFailed = cues.map((cue) => ({
+            id: cue.id,
+            error: err instanceof Error ? err.message : String(err),
+          }));
+        }
+        animMediaPreparing = false;
+        animMediaStatusHtml = "";
+      }
     }
-    if (scene.warnings.length > 0) {
-      parts.push(`<span class="pill warn">${scene.warnings.length} scene warning(s)</span>`);
+    if (token !== animToken) return;
+    if (animMediaCues.length === 0) {
+      renderMediaList([]);
     }
-    animMeta.innerHTML = parts.join(" ");
     drawAnimFrame();
     updateAnimUi();
   } catch (err) {
     if (token !== animToken) return;
-    showMsg(animMsg, `Could not build slide: ${err instanceof Error ? err.message : String(err)}`);
+    const message = err instanceof Error ? err.message : String(err);
+    showMsg(animMsg, `Could not build slide: ${message}`);
+    animStatus.dataset.status = "error";
+    animStatus.innerHTML = `<span class="pill warn">error</span> <span>${escapeHtml(message)}</span>`;
+    animMediaStatus.textContent = "Slide failed to load.";
   }
 }
 
 animPlayBtn.addEventListener("click", () => {
-  if (animPlaying) {
-    stopAnimLoop();
-    updateAnimUi();
-  } else {
-    startAnim();
-  }
+  driveAnim(() => {
+    const player = animPlayer;
+    if (!player) return;
+    if (player.state.status === "playing") player.pause();
+    else player.play();
+  });
+});
+animNextStepBtn.addEventListener("click", () => {
+  driveAnim(() => {
+    animPlayer?.next();
+  });
+});
+animNextBtn.addEventListener("click", () => {
+  driveAnim(() => {
+    animPlayer?.next();
+  });
+});
+animTriggerBtn.addEventListener("click", () => {
+  driveAnim(() => {
+    const player = animPlayer;
+    if (!player) return;
+    const nodeId = player.state.triggerNodeId;
+    if (nodeId) player.trigger(nodeId);
+  });
 });
 animRestartBtn.addEventListener("click", () => {
-  stopAnimLoop();
-  animTime = 0;
-  drawAnimFrame();
-  updateAnimUi();
+  driveAnim(() => {
+    animPlayer?.restart();
+  });
 });
 animScrub.addEventListener("input", () => {
-  if (!animScene || animMaxMs <= 0) return;
-  animTime = (Number(animScrub.value) / 1000) * animMaxMs;
-  animLast = performance.now();
-  drawAnimFrame();
-  updateAnimUi();
+  driveAnim(() => {
+    const player = animPlayer;
+    if (!player) return;
+    const duration = player.state.durationMs;
+    if (duration <= 0) return;
+    const fraction = Math.max(0, Math.min(1, Number(animScrub.value) / 1000));
+    player.seek(fraction * duration);
+  });
 });
-animSpeedSelect.addEventListener("change", () => {
-  animLast = performance.now();
+animMuteBtn.addEventListener("click", () => {
+  animMuted = !animMuted;
+  if (animPlayer) {
+    syncAnimMedia(animPlayer.state);
+    updateAnimUi();
+  } else {
+    animMuteBtn.textContent = animMuted ? "Unmute" : "Mute";
+    animMuteBtn.setAttribute("aria-pressed", String(animMuted));
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -461,6 +928,35 @@ function setSelectOptions(select: HTMLSelectElement, items: ReadonlyArray<{ valu
   if (selected !== undefined && items.some((i) => i.value === selected)) select.value = selected;
 }
 
+function renderTransitionMedia(from: SlideScene, to: SlideScene): void {
+  const rows: string[] = [];
+  const add = (label: string, scene: SlideScene): void => {
+    const cues = scene.media ?? [];
+    if (cues.length === 0) return;
+    const items = cues.map((cue) => {
+      const timing = [
+        cue.startMs !== undefined ? `start ${fmtMs(cue.startMs)}s` : "untimed",
+        cue.durationMs !== undefined ? `dur ${fmtMs(cue.durationMs)}s` : undefined,
+      ].filter((part): part is string => part !== undefined).join(" · ");
+      return `${escapeHtml(cue.kind)} <code>${escapeHtml(cue.partName)}</code> · ${timing}`;
+    }).join(" · ");
+    rows.push(
+      `<div class="tr-media-row"><span class="pill">${label} · slide ${scene.index}</span> <span>${items}</span></div>`,
+    );
+  };
+  add("from", from);
+  add("to", to);
+  if (rows.length === 0) {
+    trMedia.innerHTML =
+      '<span class="media-title">Media</span> <span>No embedded media cues on these slides (listing only; playback lives in the Animation panel).</span>';
+    return;
+  }
+  trMedia.innerHTML =
+    '<span class="media-title">Media cues</span>' +
+    rows.join("") +
+    '<div class="tr-media-row"><span>Listing only — media playback is driven from the Animation panel.</span></div>';
+}
+
 async function refreshTransitionScenes(startPlaying = true): Promise<void> {
   if (!deck) return;
   const token = ++trState.token;
@@ -468,6 +964,7 @@ async function refreshTransitionScenes(startPlaying = true): Promise<void> {
   trPlayBtn.disabled = true;
   trRestartBtn.disabled = true;
   trScrub.disabled = true;
+  trMedia.innerHTML = '<span class="media-title">Media</span> <span>Building slides…</span>';
   showMsg(trMsg, `Building slides ${trState.fromIndex} → ${trState.toIndex}…`);
   try {
     const [fromScene, toScene] = await Promise.all([
@@ -489,12 +986,14 @@ async function refreshTransitionScenes(startPlaying = true): Promise<void> {
     trPlayBtn.disabled = false;
     trRestartBtn.disabled = false;
     trScrub.disabled = false;
+    renderTransitionMedia(fromScene, toScene);
     hideMsg(trMsg);
     drawTransitionFrame();
     updateTrUi();
     if (startPlaying) startTrLoop();
   } catch (err) {
     if (token !== trState.token) return;
+    trMedia.innerHTML = '<span class="media-title">Media</span> <span>Unavailable (slide build failed).</span>';
     showMsg(trMsg, `Could not build transition: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
@@ -557,8 +1056,10 @@ async function loadDeck(id: string): Promise<void> {
   const token = ++loadToken;
   stopAnimLoop();
   stopTrLoop();
-  animScene = undefined;
   animToken++;
+  animPlayer = undefined;
+  animScene = undefined;
+  setAnimLoading("Loading deck…");
   trState.fromScene = undefined;
   trState.toScene = undefined;
   trState.token++;
@@ -567,6 +1068,7 @@ async function loadDeck(id: string): Promise<void> {
     trState.gl = undefined;
   }
   trState.glFailed = undefined;
+  trMedia.innerHTML = "";
   sceneCache.clear();
   deck = null;
   deckSelect.disabled = true;
@@ -642,9 +1144,14 @@ async function loadDeck(id: string): Promise<void> {
     void refreshTransitionScenes(true);
   } catch (err) {
     if (token !== loadToken) return;
-    showMsg(animMsg, `Failed to load deck: ${err instanceof Error ? err.message : String(err)}`);
-    showMsg(trMsg, `Failed to load deck: ${err instanceof Error ? err.message : String(err)}`);
-    setTrStatus(`<span class="pill warn">${err instanceof Error ? err.message : String(err)}</span>`);
+    const message = err instanceof Error ? err.message : String(err);
+    showMsg(animMsg, `Failed to load deck: ${message}`);
+    showMsg(trMsg, `Failed to load deck: ${message}`);
+    animStatus.dataset.status = "error";
+    animStatus.innerHTML = `<span class="pill warn">error</span> <span>Failed to load deck: ${escapeHtml(message)}</span>`;
+    animMediaStatus.textContent = "Deck failed to load.";
+    trMedia.innerHTML = '<span class="media-title">Media</span> <span>Deck failed to load.</span>';
+    setTrStatus(`<span class="pill warn">${escapeHtml(message)}</span>`);
     deckSelect.disabled = false;
   }
 }
