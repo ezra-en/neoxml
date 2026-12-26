@@ -118,9 +118,11 @@ Neither is implemented today, and contributions are very welcome.
 git clone https://github.com/ezra-en/neoxml.git
 cd neoxml
 bun install
-bun run test         # unit / fixture / regression tests
-bun run typecheck    # package + harness
-bun run build        # emits packages/neoxml/dist (ESM + .d.ts)
+bun run test          # unit / fixture / regression tests
+bun run test:corpus   # public starter corpus harness
+bun run test:shaders  # deterministic WGSL shader tests (optional vgpu renderer)
+bun run typecheck     # core + harness + benchmarks + WebGPU renderer
+bun run build         # emits packages/neoxml/dist (ESM + .d.ts)
 ```
 
 ```ts

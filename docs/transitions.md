@@ -118,6 +118,10 @@ interface TransitionRequest {
   Target set of shader effects: `cube`, `flip`, `doors`, `window`, `gallery`,
   `rotate`, `orbit`, `ripple`, `vortex`, plus `fade`/`push`/`wipe`/fallback. Any
   other effect falls back to crossfade with `exact: false`.
+- **Deterministic WGSL shader test bed** `renderers/webgpu/`: optional separate
+  package `neoxml-renderer-webgpu` (vgpu + `vgpu/node` Dawn) porting fade/push/wipe/
+  ripple/vortex to WGSL and asserting fixed-progress frames by headless pixel readback
+  (`bun run test:shaders`). Not part of `neoxml` core; skips cleanly without a GPU adapter.
 - **Timeline parser** `src/animation/parse.ts`:
   `parseSlideTimeline(root, context?) : SlideTimeline` (also wired into
   `SceneBuilder.buildSlideInternal` → `scene.timeline`). Normalizes `p:timing` into
