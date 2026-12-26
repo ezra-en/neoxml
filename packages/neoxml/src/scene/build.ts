@@ -28,6 +28,9 @@ import type {
   GradientStop,
   ImageCrop,
   Insets,
+  LineEndSize,
+  LineEndStyle,
+  LineEndType,
   Paint,
   RGBA,
   SceneBackground,
@@ -728,26 +731,96 @@ function resolveFillRef(fillRef: XmlElement, ctx: SlideCtx): Paint | undefined {
   );
 }
 
-function fillForChain(chain: readonly SpLike[], ctx: SlideCtx): Paint {
+interface ResolvedFill {
+  fill: Paint;
+  image?: SceneImage;
+}
+
+/**
+ * Resolves a:blipFill on a shape into a SceneImage (stretch fill with
+ * srcRect crop). Tiling and non-empty stretch fillRect insets are approximated
+ * as a full-box stretch and reported as warnings.
+ */
+function parseShapeBlipFill(
+  blipFill: XmlElement,
+  ctx: SlideCtx,
+): SceneImage | undefined {
+  const blip = childNamed(blipFill, "blip");
+  const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
+  if (!blip || !relId) {
+    warn(ctx, "shape blipFill has no image relationship (using none)");
+    return undefined;
+  }
+  const rel = ctx.relsById.get(relId);
+  if (!rel) {
+    warn(
+      ctx,
+      `shape blipFill references missing relationship ${relId} (using none)`,
+    );
+    return undefined;
+  }
+  const part = ctx.pkg.resolveTarget(
+    ctx.slidePart,
+    rel.target,
+    rel.targetMode,
+  );
+  if (!part) {
+    warn(
+      ctx,
+      `shape blipFill has unresolved image target ${rel.target} (using none)`,
+    );
+    return undefined;
+  }
+  const image: SceneImage = { part };
+  const crop = parseCrop(childNamed(blipFill, "srcRect"));
+  if (crop) image.crop = crop;
+  const alpha = parseImageAlpha(blip);
+  if (alpha !== undefined) image.opacity = alpha;
+  if (childNamed(blipFill, "tile")) {
+    warn(ctx, 'shape blipFill "tile" fill approximated as stretch');
+  }
+  const stretch = childNamed(blipFill, "stretch");
+  const fillRect = childNamed(stretch, "fillRect");
+  if (fillRect) {
+    const l = numAttr(fillRect, "l") ?? 0;
+    const t = numAttr(fillRect, "t") ?? 0;
+    const r = numAttr(fillRect, "r") ?? 0;
+    const b = numAttr(fillRect, "b") ?? 0;
+    if (l !== 0 || t !== 0 || r !== 0 || b !== 0) {
+      warn(ctx, "shape blipFill fillRect insets approximated as stretch");
+    }
+  }
+  return image;
+}
+
+function fillForChain(
+  chain: readonly SpLike[],
+  ctx: SlideCtx,
+): ResolvedFill {
   for (const entry of chain) {
     if (entry.spPr) {
+      const blipFill = childNamed(entry.spPr, "blipFill");
+      if (blipFill) {
+        const image = parseShapeBlipFill(blipFill, ctx);
+        return { fill: { type: "none" }, image };
+      }
       const explicit = paintFromFillChildren(
         entry.spPr,
         ctx,
         undefined,
         true,
       );
-      if (explicit) return explicit;
+      if (explicit) return { fill: explicit };
     }
     if (entry.style) {
       const fillRef = childNamed(entry.style, "fillRef");
       if (fillRef) {
         const paint = resolveFillRef(fillRef, ctx);
-        if (paint) return paint;
+        if (paint) return { fill: paint };
       }
     }
   }
-  return { type: "none" };
+  return { fill: { type: "none" } };
 }
 
 function dashPattern(preset: string, width: number): number[] | undefined {
@@ -776,6 +849,46 @@ function dashPattern(preset: string, width: number): number[] | undefined {
     default:
       return undefined;
   }
+}
+
+const LINE_END_TYPES = new Set<LineEndType>([
+  "triangle",
+  "stealth",
+  "diamond",
+  "oval",
+  "arrow",
+]);
+
+function parseLineEndSize(value: string | undefined): LineEndSize | undefined {
+  switch (value) {
+    case "sm":
+    case "med":
+    case "lg":
+      return value;
+    default:
+      return undefined;
+  }
+}
+
+function parseLineEnd(
+  el: XmlElement | undefined,
+  ctx: SlideCtx,
+): LineEndStyle | undefined {
+  if (!el) return undefined;
+  const rawType = attr(el, "type");
+  if (rawType === undefined || rawType === "" || rawType === "none") {
+    return undefined;
+  }
+  if (!LINE_END_TYPES.has(rawType as LineEndType)) {
+    warn(ctx, `unsupported line end type "${rawType}" (ignored)`);
+    return undefined;
+  }
+  const end: LineEndStyle = { type: rawType as LineEndType };
+  const width = parseLineEndSize(attr(el, "w"));
+  if (width) end.width = width;
+  const length = parseLineEndSize(attr(el, "len"));
+  if (length) end.length = length;
+  return end;
 }
 
 function parseLineStyle(
@@ -838,10 +951,15 @@ function parseLineStyle(
   else if (childNamed(ln, "bevel")) join = "bevel";
   else if (childNamed(ln, "miter")) join = "miter";
 
+  const headEnd = parseLineEnd(childNamed(ln, "headEnd"), ctx);
+  const tailEnd = parseLineEnd(childNamed(ln, "tailEnd"), ctx);
+
   const stroke: StrokeStyle = { paint, width };
   if (dash) stroke.dash = dash;
   if (cap) stroke.cap = cap;
   if (join) stroke.join = join;
+  if (headEnd) stroke.headEnd = headEnd;
+  if (tailEnd) stroke.tailEnd = tailEnd;
   return stroke;
 }
 
@@ -1516,6 +1634,8 @@ interface ShapeTextSources {
   layoutPh?: PlaceholderInfo;
   masterPh?: PlaceholderInfo;
   masterStyle?: XmlElement;
+  /** True when the shape is a placeholder (masterStyle is title/body). */
+  placeholderStyle?: boolean;
 }
 
 function buildShapeText(
@@ -1532,8 +1652,19 @@ function buildShapeText(
   if (layoutLstStyle) containers.push(layoutLstStyle);
   const masterLstStyle = childNamed(sources.masterPh?.txBody, "lstStyle");
   if (masterLstStyle) containers.push(masterLstStyle);
-  if (sources.masterStyle) containers.push(sources.masterStyle);
-  if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+  // Precedence (highest first): own lstStyle, layout/master placeholder
+  // lstStyle, then master txStyles vs presentation defaultTextStyle.
+  // Placeholders inherit title/body styles above defaultTextStyle; for
+  // non-placeholder shapes (text boxes) PowerPoint resolves
+  // p:defaultTextStyle ahead of the master otherStyle (e.g. a deck whose
+  // defaultTextStyle sets Times New Roman 24pt over the theme minor font).
+  if (sources.placeholderStyle) {
+    if (sources.masterStyle) containers.push(sources.masterStyle);
+    if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+  } else {
+    if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+    if (sources.masterStyle) containers.push(sources.masterStyle);
+  }
 
   const paragraphs = buildParagraphs(ctx, txBody, containers);
 
@@ -1588,8 +1719,9 @@ function buildCellText(
   const containers: XmlElement[] = [];
   const ownLstStyle = childNamed(txBody, "lstStyle");
   if (ownLstStyle) containers.push(ownLstStyle);
-  if (ctx.master?.otherStyle) containers.push(ctx.master.otherStyle);
+  // defaultTextStyle outranks master otherStyle for table cell text too.
   if (ctx.defaultTextStyle) containers.push(ctx.defaultTextStyle);
+  if (ctx.master?.otherStyle) containers.push(ctx.master.otherStyle);
 
   const paragraphs = buildParagraphs(ctx, txBody, containers);
   const text: SceneText = { paragraphs, insets, anchor, wrap };
@@ -2503,7 +2635,8 @@ function buildShape(
 
   checkEffectLst(own.spPr, ctx);
   const geometry = resolveGeometry(chain, "rect", ctx);
-  const fill = fillForChain(chain, ctx);
+  const resolvedFill = fillForChain(chain, ctx);
+  const fill = resolvedFill.fill;
   const strokeResult = strokeForChain(chain, ctx);
 
   let text: SceneText | undefined;
@@ -2519,7 +2652,12 @@ function buildShape(
     text = buildShapeText(
       ctx,
       own.txBody,
-      { layoutPh, masterPh, masterStyle },
+      {
+        layoutPh,
+        masterPh,
+        masterStyle,
+        placeholderStyle: nv.ph !== undefined,
+      },
       transform.width,
       transform.height,
     );
@@ -2534,6 +2672,7 @@ function buildShape(
     geometry: geometry.geometry,
     fill,
   };
+  if (resolvedFill.image) node.imageFill = resolvedFill.image;
   if (geometry.adjustments) node.adjustments = geometry.adjustments;
   if (strokeResult.stroke) node.stroke = strokeResult.stroke;
   if (text) {

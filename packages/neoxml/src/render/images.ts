@@ -57,8 +57,8 @@ function errorText(error: unknown): string {
 
 /**
  * Collects unique image part names used by a scene: background image first,
- * then picture nodes in document order, descending into groups. Order is
- * first appearance.
+ * then picture nodes and shape image fills in document order, descending into
+ * groups. Order is first appearance.
  */
 export function collectImageParts(scene: SlideScene): string[] {
   const parts: string[] = [];
@@ -77,6 +77,8 @@ function collectFromNodes(nodes: readonly SceneNode[], add: (part: string) => vo
   for (const node of nodes) {
     if (node.kind === "picture") {
       add(node.image.part);
+    } else if (node.kind === "shape") {
+      if (node.imageFill) add(node.imageFill.part);
     } else if (node.kind === "group") {
       collectFromNodes(node.children, add);
     }

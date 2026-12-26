@@ -24,6 +24,7 @@ import type {
   FontSpec,
   GradientStop,
   LaidOutLine,
+  LineEndStyle,
   Paint,
   RGBA,
   SceneChart,
@@ -700,6 +701,198 @@ function traceConnectorPath(ctx: Ctx2D, geometry: string, w: number, h: number):
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(w, h);
+}
+
+// ---------------------------------------------------------------------------
+// Line-end decorations (arrowheads)
+// ---------------------------------------------------------------------------
+
+interface LineEndPoint {
+  x: number;
+  y: number;
+  /** Unit vector pointing outward from the path at this endpoint. */
+  ux: number;
+  uy: number;
+}
+
+interface LineEndEndpoints {
+  start: LineEndPoint;
+  end: LineEndPoint;
+}
+
+function normalizeVec(
+  x: number,
+  y: number,
+): { x: number; y: number } | undefined {
+  const length = Math.hypot(x, y);
+  if (!(length > 1e-9)) return undefined;
+  return { x: x / length, y: y / length };
+}
+
+function straightLineEnds(
+  w: number,
+  h: number,
+): LineEndEndpoints | undefined {
+  const dir = normalizeVec(w, h);
+  if (!dir) return undefined;
+  return {
+    start: { x: 0, y: 0, ux: -dir.x, uy: -dir.y },
+    end: { x: w, y: h, ux: dir.x, uy: dir.y },
+  };
+}
+
+function lineEndEndpoints(
+  kind: GeometryKind | undefined,
+  w: number,
+  h: number,
+  adjustments: readonly number[] | undefined,
+): LineEndEndpoints | undefined {
+  if (kind === undefined || kind === "line") {
+    return straightLineEnds(w, h);
+  }
+  if (!CONNECTOR_KINDS.has(kind)) return undefined;
+  const a0 =
+    adjustments && adjustments[0] !== undefined && Number.isFinite(adjustments[0])
+      ? clamp(adjustments[0], 0, 1)
+      : 0.5;
+  const fallback = normalizeVec(w, h);
+  let startVec: { x: number; y: number } | undefined;
+  let endVec: { x: number; y: number } | undefined;
+  switch (kind) {
+    case "bent2":
+      startVec = normalizeVec(w, 0) ?? normalizeVec(0, h) ?? fallback;
+      endVec = normalizeVec(0, h) ?? normalizeVec(w, 0) ?? fallback;
+      break;
+    case "bent3": {
+      const mx = w * a0;
+      startVec = normalizeVec(mx, 0) ?? normalizeVec(0, h) ?? fallback;
+      endVec = normalizeVec(w - mx, 0) ?? normalizeVec(0, h) ?? fallback;
+      break;
+    }
+    case "bent4": {
+      const mx = w * a0;
+      startVec = normalizeVec(mx, 0) ?? normalizeVec(0, h) ?? fallback;
+      endVec = normalizeVec(w - mx, 0) ?? normalizeVec(0, h) ?? fallback;
+      break;
+    }
+    case "curved2":
+    case "curved3":
+      startVec = normalizeVec(w / 2, 0) ?? fallback;
+      endVec = normalizeVec(w / 2, 0) ?? fallback;
+      break;
+    default:
+      startVec = fallback;
+      endVec = fallback;
+      break;
+  }
+  if (!startVec || !endVec) return undefined;
+  return {
+    start: { x: 0, y: 0, ux: -startVec.x, uy: -startVec.y },
+    end: { x: w, y: h, ux: endVec.x, uy: endVec.y },
+  };
+}
+
+// Multipliers relative to stroke width. Calibrated against desktop PowerPoint:
+// a 1pt (1.333px) line with a medium/medium triangle head renders ~7px long
+// and ~7px wide in the COM export (~5.25x line width).
+const LINE_END_SIZE_FACTORS = {
+  sm: 3.5,
+  med: 5.25,
+  lg: 8.75,
+} as const;
+
+function drawLineEnd(
+  ctx: Ctx2D,
+  end: LineEndStyle,
+  tip: LineEndPoint,
+  lineWidth: number,
+): void {
+  const lengthFactor = LINE_END_SIZE_FACTORS[end.length ?? "med"];
+  const widthFactor = LINE_END_SIZE_FACTORS[end.width ?? "med"];
+  const len = lineWidth * lengthFactor;
+  const halfWidth = (lineWidth * widthFactor) / 2;
+  const ux = tip.ux;
+  const uy = tip.uy;
+  const nx = -uy;
+  const ny = ux;
+  const baseX = tip.x - ux * len;
+  const baseY = tip.y - uy * len;
+  switch (end.type) {
+    case "triangle": {
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(baseX + nx * halfWidth, baseY + ny * halfWidth);
+      ctx.lineTo(baseX - nx * halfWidth, baseY - ny * halfWidth);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+    case "stealth": {
+      const notchX = tip.x - ux * len * 0.65;
+      const notchY = tip.y - uy * len * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(baseX + nx * halfWidth, baseY + ny * halfWidth);
+      ctx.lineTo(notchX, notchY);
+      ctx.lineTo(baseX - nx * halfWidth, baseY - ny * halfWidth);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+    case "diamond": {
+      const midX = tip.x - ux * len * 0.5;
+      const midY = tip.y - uy * len * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(midX + nx * halfWidth, midY + ny * halfWidth);
+      ctx.lineTo(baseX, baseY);
+      ctx.lineTo(midX - nx * halfWidth, midY - ny * halfWidth);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+    case "oval": {
+      const cx = tip.x - ux * len * 0.5;
+      const cy = tip.y - uy * len * 0.5;
+      const angle = Math.atan2(uy, ux);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, len / 2, halfWidth, angle, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    case "arrow": {
+      ctx.beginPath();
+      ctx.moveTo(baseX + nx * halfWidth, baseY + ny * halfWidth);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.lineTo(baseX - nx * halfWidth, baseY - ny * halfWidth);
+      ctx.stroke();
+      return;
+    }
+  }
+}
+
+function drawLineEnds(
+  ctx: Ctx2D,
+  stroke: StrokeStyle,
+  geometry: string,
+  w: number,
+  h: number,
+  adjustments: readonly number[] | undefined,
+  allowStraightFallback: boolean,
+): void {
+  if (!stroke.headEnd && !stroke.tailEnd) return;
+  const kind = GEOMETRY_KINDS.get(geometry.toLowerCase());
+  if (kind === undefined && !allowStraightFallback) return;
+  const endpoints = lineEndEndpoints(kind, w, h, adjustments);
+  if (!endpoints) return;
+  const lineWidth = stroke.width;
+  if (!(lineWidth > 0) || !Number.isFinite(lineWidth)) return;
+  ctx.save();
+  ctx.setLineDash(EMPTY_DASH);
+  ctx.fillStyle = ctx.strokeStyle;
+  if (stroke.headEnd) drawLineEnd(ctx, stroke.headEnd, endpoints.start, lineWidth);
+  if (stroke.tailEnd) drawLineEnd(ctx, stroke.tailEnd, endpoints.end, lineWidth);
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -1856,9 +2049,41 @@ function drawChart(ctx: Ctx2D, node: SceneChartNode): void {
 // Node rendering
 // ---------------------------------------------------------------------------
 
-function drawShape(ctx: Ctx2D, node: SceneShapeNode, stats: RenderStats): void {
+function drawShape(
+  ctx: Ctx2D,
+  node: SceneShapeNode,
+  options: RenderSlideOptions,
+  stats: RenderStats,
+  seen: Set<string>,
+): void {
   const w = node.transform.width;
   const h = node.transform.height;
+  const imageFill = node.imageFill;
+  if (imageFill) {
+    const image = options.images?.get(imageFill.part);
+    if (!image || !validImage(image)) {
+      recordMissing(stats, seen, imageFill.part);
+    } else {
+      ctx.save();
+      traceGeometry(ctx, node.geometry, w, h, node.adjustments);
+      ctx.clip();
+      const imageOpacity =
+        imageFill.opacity !== undefined
+          ? clamp(finiteOr(imageFill.opacity, 1), 0, 1)
+          : 1;
+      if (imageOpacity < 1) {
+        const base =
+          typeof ctx.globalAlpha === "number" &&
+          Number.isFinite(ctx.globalAlpha)
+            ? ctx.globalAlpha
+            : 1;
+        ctx.globalAlpha = clamp(base * imageOpacity, 0, 1);
+      }
+      drawSceneImage(ctx, image, imageFill.crop, 0, 0, w, h);
+      ctx.restore();
+      stats.images++;
+    }
+  }
   traceGeometry(ctx, node.geometry, w, h, node.adjustments);
   if (node.fill.type !== "none" && applyFill(ctx, node.fill, 0, 0, w, h)) {
     ctx.fill();
@@ -1866,6 +2091,7 @@ function drawShape(ctx: Ctx2D, node: SceneShapeNode, stats: RenderStats): void {
   const stroke = node.stroke;
   if (stroke && applyStroke(ctx, stroke, 0, 0, w, h)) {
     ctx.stroke();
+    drawLineEnds(ctx, stroke, node.geometry, w, h, node.adjustments, false);
   }
   const text = node.text;
   if (text && text.layout) {
@@ -1890,6 +2116,7 @@ function drawConnector(ctx: Ctx2D, node: SceneConnectorNode): void {
   if (!applyStroke(ctx, stroke, 0, 0, w, h)) return;
   traceConnectorPath(ctx, node.geometry, w, h);
   ctx.stroke();
+  drawLineEnds(ctx, stroke, node.geometry, w, h, undefined, true);
 }
 
 function drawPicture(
@@ -2015,7 +2242,7 @@ function renderNode(
 
   switch (node.kind) {
     case "shape":
-      drawShape(ctx, node, stats);
+      drawShape(ctx, node, options, stats, seen);
       break;
     case "connector":
       drawConnector(ctx, node);
