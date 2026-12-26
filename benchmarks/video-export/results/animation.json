@@ -1,0 +1,203 @@
+{
+  "tool": "neoxml-video-export",
+  "version": 1,
+  "generatedAt": "2026-12-26T19:53:35.551Z",
+  "deck": {
+    "path": "benchmarks/fixtures/vendored/openxml-sdk/animation.pptx",
+    "bytes": 100209,
+    "sha256": "b81bda36d34258d78329187df6beb99d12bba5a3bd25e7a51506ede016a72191",
+    "slides": 2
+  },
+  "out": {
+    "path": "benchmarks/video-export/out/animation.mp4",
+    "bytes": 145399,
+    "container": "mp4"
+  },
+  "fps": 30,
+  "width": 960,
+  "height": 540,
+  "frames": 204,
+  "durationMs": 6799,
+  "bytes": 145399,
+  "encodeMs": 1135,
+  "renderMs": 3208,
+  "totalMs": 5579,
+  "options": {
+    "fps": 30,
+    "width": 960,
+    "height": 540,
+    "defaultSlideDurationMs": 2000,
+    "defaultTransitionDurationMs": 1000,
+    "includeTransitions": true,
+    "keepFrames": false
+  },
+  "tools": {
+    "ffmpeg": {
+      "path": "C:/Program Files/ImageMagick-7.1.1-Q16-HDRI/ffmpeg.exe",
+      "source": "PATH"
+    },
+    "ffprobe": {
+      "path": "C:/ProgramData/chocolatey/bin/ffprobe.exe",
+      "source": "PATH"
+    },
+    "playwright": "file:///C:/Users/User/Projects/DynDeck/28-neoxml-video-export/apps/harness/node_modules/playwright/index.mjs",
+    "chromium": {
+      "path": "C:/Users/User/AppData/Local/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe",
+      "source": "cache (C:/Users/User/AppData/Local/ms-playwright)",
+      "version": "151.0.7922.34"
+    }
+  },
+  "plan": {
+    "fps": 30,
+    "width": 960,
+    "height": 540,
+    "totalFrames": 204,
+    "totalDurationMs": 6799,
+    "slideIndices": [
+      1,
+      2
+    ],
+    "segments": [
+      {
+        "kind": "slide",
+        "slideIndex": 1,
+        "durationMs": 2000,
+        "startFrame": 0,
+        "frameCount": 60,
+        "startMs": 0
+      },
+      {
+        "kind": "transition",
+        "slideIndex": 2,
+        "fromSlideIndex": 1,
+        "transitionKind": "checker",
+        "durationMs": 2799,
+        "startFrame": 60,
+        "frameCount": 84,
+        "startMs": 2000
+      },
+      {
+        "kind": "slide",
+        "slideIndex": 2,
+        "durationMs": 2000,
+        "startFrame": 144,
+        "frameCount": 60,
+        "startMs": 4799
+      }
+    ]
+  },
+  "scenes": {
+    "slideCount": 2,
+    "builtSlides": [
+      1,
+      2
+    ],
+    "imagesLoaded": 1,
+    "imageFailures": []
+  },
+  "render": {
+    "framesRendered": 204,
+    "framesWritten": 204,
+    "nonExactFrames": 0,
+    "framesKept": false
+  },
+  "timings": {
+    "bundleMs": 18,
+    "browserLaunchMs": 136,
+    "pageLoadMs": 192,
+    "pageInitMs": 45,
+    "renderMs": 3208,
+    "encodeMs": 1135,
+    "probeMs": 322,
+    "totalMs": 5579,
+    "page": {
+      "deckFetchMs": 4.7,
+      "presentationOpenMs": 6.2,
+      "metaScenesBuildMs": 24.3,
+      "planMs": 0.5,
+      "sceneBuildMs": 22.1,
+      "imageLoadMs": 6.3,
+      "frameRenderMs": 499.3,
+      "pngEncodeMs": 1504
+    }
+  },
+  "ffprobe": {
+    "raw": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "h264",
+          "profile": "High",
+          "width": 960,
+          "height": 540,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "avg_frame_rate": "30/1",
+          "duration": "6.800000",
+          "nb_read_frames": "204"
+        }
+      ],
+      "format": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "duration": "6.800000",
+        "size": "145399",
+        "bit_rate": "171057"
+      }
+    },
+    "summary": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 960,
+      "height": 540,
+      "pixFmt": "yuv420p",
+      "rFrameRate": "30/1",
+      "avgFrameRate": "30/1",
+      "frameCount": 204,
+      "streamDurationSec": 6.8,
+      "formatDurationSec": 6.8,
+      "sizeBytes": 145399,
+      "bitRate": 171057,
+      "formatName": "mov,mp4,m4a,3gp,3g2,mj2"
+    }
+  },
+  "verification": {
+    "ok": true,
+    "expected": {
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "width": 960,
+      "height": 540,
+      "fps": 30,
+      "frames": 204,
+      "durationMs": 6799,
+      "containerDurationMs": 6800
+    },
+    "probed": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 960,
+      "height": 540,
+      "pixFmt": "yuv420p",
+      "rFrameRate": "30/1",
+      "avgFrameRate": "30/1",
+      "frameCount": 204,
+      "streamDurationSec": 6.8,
+      "formatDurationSec": 6.8,
+      "sizeBytes": 145399,
+      "bitRate": 171057,
+      "formatName": "mov,mp4,m4a,3gp,3g2,mj2"
+    },
+    "checks": {
+      "codecH264": true,
+      "pixelFormatYuv420p": true,
+      "dimensions": true,
+      "frameCount": true,
+      "frameRate": true,
+      "duration": true
+    }
+  },
+  "warnings": [
+    "slide 1: timing/animation present (not rendered)",
+    "slide 2: timing/animation present (not rendered)"
+  ]
+}

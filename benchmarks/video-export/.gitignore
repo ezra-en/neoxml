@@ -1,0 +1,6 @@
+# Generated outputs (the tool writes these; never commit them)
+out/
+*.mp4
+*.frames/
+*.result.json
+*.partial-*.mp4

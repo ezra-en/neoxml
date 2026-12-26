@@ -1,0 +1,262 @@
+{
+  "tool": "neoxml-video-export",
+  "version": 1,
+  "generatedAt": "2026-12-26T19:53:26.239Z",
+  "deck": {
+    "path": "packages/neoxml/test/fixtures/transitions.pptx",
+    "bytes": 60270,
+    "sha256": "190e1458597de6dca20b22d4a2685cd186626c9e99d50ab27346337c0c5d4c35",
+    "slides": 5
+  },
+  "out": {
+    "path": "benchmarks/video-export/out/transitions.mp4",
+    "bytes": 334760,
+    "container": "mp4"
+  },
+  "fps": 30,
+  "width": 960,
+  "height": 540,
+  "frames": 501,
+  "durationMs": 16700,
+  "bytes": 334760,
+  "encodeMs": 2433,
+  "renderMs": 6260,
+  "totalMs": 10011,
+  "options": {
+    "fps": 30,
+    "width": 960,
+    "height": 540,
+    "defaultSlideDurationMs": 2000,
+    "defaultTransitionDurationMs": 1000,
+    "includeTransitions": true,
+    "keepFrames": false
+  },
+  "tools": {
+    "ffmpeg": {
+      "path": "C:/Program Files/ImageMagick-7.1.1-Q16-HDRI/ffmpeg.exe",
+      "source": "PATH"
+    },
+    "ffprobe": {
+      "path": "C:/ProgramData/chocolatey/bin/ffprobe.exe",
+      "source": "PATH"
+    },
+    "playwright": "file:///C:/Users/User/Projects/DynDeck/28-neoxml-video-export/apps/harness/node_modules/playwright/index.mjs",
+    "chromium": {
+      "path": "C:/Users/User/AppData/Local/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe",
+      "source": "cache (C:/Users/User/AppData/Local/ms-playwright)",
+      "version": "151.0.7922.34"
+    }
+  },
+  "plan": {
+    "fps": 30,
+    "width": 960,
+    "height": 540,
+    "totalFrames": 501,
+    "totalDurationMs": 16700,
+    "slideIndices": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "segments": [
+      {
+        "kind": "slide",
+        "slideIndex": 1,
+        "durationMs": 2000,
+        "startFrame": 0,
+        "frameCount": 60,
+        "startMs": 0
+      },
+      {
+        "kind": "transition",
+        "slideIndex": 2,
+        "fromSlideIndex": 1,
+        "transitionKind": "morph",
+        "durationMs": 2000,
+        "startFrame": 60,
+        "frameCount": 60,
+        "startMs": 2000
+      },
+      {
+        "kind": "slide",
+        "slideIndex": 2,
+        "durationMs": 2000,
+        "startFrame": 120,
+        "frameCount": 60,
+        "startMs": 4000
+      },
+      {
+        "kind": "transition",
+        "slideIndex": 3,
+        "fromSlideIndex": 2,
+        "transitionKind": "fade",
+        "durationMs": 700,
+        "startFrame": 180,
+        "frameCount": 21,
+        "startMs": 6000
+      },
+      {
+        "kind": "slide",
+        "slideIndex": 3,
+        "durationMs": 2000,
+        "startFrame": 201,
+        "frameCount": 60,
+        "startMs": 6700
+      },
+      {
+        "kind": "transition",
+        "slideIndex": 4,
+        "fromSlideIndex": 3,
+        "transitionKind": "push",
+        "durationMs": 2000,
+        "startFrame": 261,
+        "frameCount": 60,
+        "startMs": 8700
+      },
+      {
+        "kind": "slide",
+        "slideIndex": 4,
+        "durationMs": 2000,
+        "startFrame": 321,
+        "frameCount": 60,
+        "startMs": 10700
+      },
+      {
+        "kind": "transition",
+        "slideIndex": 5,
+        "fromSlideIndex": 4,
+        "transitionKind": "wipe",
+        "durationMs": 2000,
+        "startFrame": 381,
+        "frameCount": 60,
+        "startMs": 12700
+      },
+      {
+        "kind": "slide",
+        "slideIndex": 5,
+        "durationMs": 2000,
+        "startFrame": 441,
+        "frameCount": 60,
+        "startMs": 14700
+      }
+    ]
+  },
+  "scenes": {
+    "slideCount": 5,
+    "builtSlides": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "imagesLoaded": 0,
+    "imageFailures": []
+  },
+  "render": {
+    "framesRendered": 501,
+    "framesWritten": 501,
+    "nonExactFrames": 0,
+    "framesKept": false
+  },
+  "timings": {
+    "bundleMs": 14,
+    "browserLaunchMs": 93,
+    "pageLoadMs": 158,
+    "pageInitMs": 62,
+    "renderMs": 6260,
+    "encodeMs": 2433,
+    "probeMs": 563,
+    "totalMs": 10011,
+    "page": {
+      "deckFetchMs": 4.3,
+      "presentationOpenMs": 4.9,
+      "metaScenesBuildMs": 46,
+      "planMs": 0.6,
+      "sceneBuildMs": 35,
+      "imageLoadMs": 0.5,
+      "frameRenderMs": 1539.5,
+      "pngEncodeMs": 2837.1
+    }
+  },
+  "ffprobe": {
+    "raw": {
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "h264",
+          "profile": "High",
+          "width": 960,
+          "height": 540,
+          "pix_fmt": "yuv420p",
+          "r_frame_rate": "30/1",
+          "avg_frame_rate": "30/1",
+          "duration": "16.700000",
+          "nb_read_frames": "501"
+        }
+      ],
+      "format": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "duration": "16.700000",
+        "size": "334760",
+        "bit_rate": "160364"
+      }
+    },
+    "summary": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 960,
+      "height": 540,
+      "pixFmt": "yuv420p",
+      "rFrameRate": "30/1",
+      "avgFrameRate": "30/1",
+      "frameCount": 501,
+      "streamDurationSec": 16.7,
+      "formatDurationSec": 16.7,
+      "sizeBytes": 334760,
+      "bitRate": 160364,
+      "formatName": "mov,mp4,m4a,3gp,3g2,mj2"
+    }
+  },
+  "verification": {
+    "ok": true,
+    "expected": {
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "width": 960,
+      "height": 540,
+      "fps": 30,
+      "frames": 501,
+      "durationMs": 16700,
+      "containerDurationMs": 16700
+    },
+    "probed": {
+      "codec": "h264",
+      "profile": "High",
+      "width": 960,
+      "height": 540,
+      "pixFmt": "yuv420p",
+      "rFrameRate": "30/1",
+      "avgFrameRate": "30/1",
+      "frameCount": 501,
+      "streamDurationSec": 16.7,
+      "formatDurationSec": 16.7,
+      "sizeBytes": 334760,
+      "bitRate": 160364,
+      "formatName": "mov,mp4,m4a,3gp,3g2,mj2"
+    },
+    "checks": {
+      "codecH264": true,
+      "pixelFormatYuv420p": true,
+      "dimensions": true,
+      "frameCount": true,
+      "frameRate": true,
+      "duration": true
+    }
+  },
+  "warnings": [
+    "morph: matched nodes differ in kind; switching at midpoint (x60)"
+  ]
+}
