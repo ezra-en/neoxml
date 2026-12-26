@@ -43,6 +43,10 @@
     "./webgl2": {
       "types": "./dist/webgl2.d.ts",
       "import": "./dist/webgl2.js"
+    },
+    "./media-dom": {
+      "types": "./dist/media-dom.d.ts",
+      "import": "./dist/media-dom.js"
     }
   },
   "scripts": {
