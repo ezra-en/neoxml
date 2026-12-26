@@ -1,0 +1,842 @@
+{
+  "fixture": "animation",
+  "label": "Open XML SDK animation.pptx (2 slides, 4:3)",
+  "deck": "benchmarks/fixtures/vendored/openxml-sdk/animation.pptx",
+  "deckSha256": "b81bda36d34258d78329187df6beb99d12bba5a3bd25e7a51506ede016a72191",
+  "capturedAt": "2026-12-26T19:36:15.182Z",
+  "analyzedAt": "2026-12-26T19:38:18.207Z",
+  "powerpoint": {
+    "version": "16.0",
+    "build": "20326"
+  },
+  "chromiumVersion": "151.0.7922.34",
+  "chromiumExecutable": "C:\\Users\\User\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1234\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "video": {
+    "width": 960,
+    "height": 720,
+    "fps": 30,
+    "durationMs": 5115,
+    "frameCount": 153,
+    "nativeFps": 30.3010556496807,
+    "nativeFrameCount": 155
+  },
+  "referenceTimeline": {
+    "motionThresholdMae": 0.1,
+    "holds": [
+      {
+        "nearestSlide": 1,
+        "startK": 0,
+        "endK": 61,
+        "tStart": 0,
+        "tEnd": 2.0667,
+        "minMae": 0.101,
+        "maxMae": 0.101
+      },
+      {
+        "nearestSlide": 2,
+        "startK": 90,
+        "endK": 93,
+        "tStart": 3,
+        "tEnd": 3.1333,
+        "minMae": 2.285,
+        "maxMae": 2.287
+      },
+      {
+        "nearestSlide": 1,
+        "startK": 152,
+        "endK": 152,
+        "tStart": 5.0667,
+        "tEnd": 5.1,
+        "minMae": 28.271,
+        "maxMae": 28.271
+      }
+    ],
+    "motionRuns": [
+      {
+        "startK": 62,
+        "endK": 89,
+        "tStart": 2.05,
+        "tEnd": 2.9833,
+        "durationSec": 0.9333,
+        "frameCount": 28
+      },
+      {
+        "startK": 94,
+        "endK": 151,
+        "tStart": 3.1167,
+        "tEnd": 5.05,
+        "durationSec": 1.9333,
+        "frameCount": 58
+      }
+    ]
+  },
+  "checker": {
+    "declared": {
+      "kind": "checker",
+      "tier": 0,
+      "speed": "slow",
+      "durationMs": 2799
+    },
+    "observedWindow": {
+      "startK": 62,
+      "endK": 89,
+      "tStart": 2.05,
+      "tEnd": 2.9833,
+      "durationSec": 0.9333
+    },
+    "comparisons": [
+      {
+        "k": 68,
+        "t": 2.267,
+        "target": 0.25,
+        "pTime": 0.2322,
+        "mismatchRatio": 0.09539,
+        "structuralRatio": 0.09534,
+        "mae": 20.282,
+        "rmse": 69.62,
+        "bestFit": {
+          "p": 0,
+          "mae": 19.952,
+          "mismatchRatio": 0.09539
+        },
+        "declaredP14DurProgress": 0.0774
+      },
+      {
+        "k": 75,
+        "t": 2.5,
+        "target": 0.5,
+        "pTime": 0.4822,
+        "mismatchRatio": 0.4816,
+        "structuralRatio": 0.48116,
+        "mae": 112.667,
+        "rmse": 165.353,
+        "bestFit": {
+          "p": 1,
+          "mae": 93.045,
+          "mismatchRatio": 0.49422
+        },
+        "declaredP14DurProgress": 0.1608
+      },
+      {
+        "k": 82,
+        "t": 2.733,
+        "target": 0.75,
+        "pTime": 0.7322,
+        "mismatchRatio": 0.25666,
+        "structuralRatio": 0.24884,
+        "mae": 46.341,
+        "rmse": 96.233,
+        "bestFit": {
+          "p": 1,
+          "mae": 20.972,
+          "mismatchRatio": 0.13888
+        },
+        "declaredP14DurProgress": 0.2441
+      }
+    ]
+  },
+  "animation": {
+    "declared": {
+      "durationMs": 2000,
+      "steps": [
+        {
+          "index": 0,
+          "trigger": "click",
+          "startMs": 0,
+          "durationMs": 2000,
+          "trackIds": [
+            "t0"
+          ]
+        }
+      ],
+      "tracks": [
+        {
+          "id": "t0",
+          "nodeId": "4",
+          "kind": "motion",
+          "effect": null,
+          "direction": null,
+          "trigger": "click",
+          "stepIndex": 0,
+          "startMs": 0,
+          "durationMs": 2000,
+          "delayMs": null,
+          "accel": 0.5,
+          "decel": 0.5,
+          "autoReverse": false,
+          "repeatCount": null,
+          "fill": "hold",
+          "attrName": "ppt_x,ppt_y",
+          "textBuild": null
+        }
+      ]
+    },
+    "observedMotionRun": {
+      "startK": 94,
+      "endK": 151,
+      "tStart": 3.1167,
+      "tEnd": 5.05,
+      "durationSec": 1.9333,
+      "frameCount": 58
+    },
+    "timingFit": {
+      "slope": 1096.1,
+      "intercept": -3466.2,
+      "tStart": 3.1623,
+      "rmsMs": 25.6,
+      "medianBestFitMae": 3.125,
+      "activeFrames": 58,
+      "model": "bestLocalMs = slope * tRef + intercept; assumed start 3.000 s, duration 2000 ms"
+    },
+    "fitRows": [
+      {
+        "k": 93,
+        "t": 3.1,
+        "bestLocalMs": 0,
+        "bestMae": 2.729,
+        "assumedLocalMs": 100,
+        "maeAtAssumed": 6.127
+      },
+      {
+        "k": 94,
+        "t": 3.1333,
+        "bestLocalMs": 33.33,
+        "bestMae": 2.645,
+        "assumedLocalMs": 133.3,
+        "maeAtAssumed": 7.807
+      },
+      {
+        "k": 95,
+        "t": 3.1667,
+        "bestLocalMs": 33.33,
+        "bestMae": 2.613,
+        "assumedLocalMs": 166.7,
+        "maeAtAssumed": 10.406
+      },
+      {
+        "k": 96,
+        "t": 3.2,
+        "bestLocalMs": 66.67,
+        "bestMae": 2.757,
+        "assumedLocalMs": 200,
+        "maeAtAssumed": 12.998
+      },
+      {
+        "k": 97,
+        "t": 3.2333,
+        "bestLocalMs": 100,
+        "bestMae": 3.062,
+        "assumedLocalMs": 233.3,
+        "maeAtAssumed": 14.153
+      },
+      {
+        "k": 98,
+        "t": 3.2667,
+        "bestLocalMs": 100,
+        "bestMae": 3.257,
+        "assumedLocalMs": 266.7,
+        "maeAtAssumed": 15.841
+      },
+      {
+        "k": 99,
+        "t": 3.3,
+        "bestLocalMs": 133.33,
+        "bestMae": 2.958,
+        "assumedLocalMs": 300,
+        "maeAtAssumed": 17.046
+      },
+      {
+        "k": 100,
+        "t": 3.3333,
+        "bestLocalMs": 166.67,
+        "bestMae": 2.921,
+        "assumedLocalMs": 333.3,
+        "maeAtAssumed": 17.963
+      },
+      {
+        "k": 101,
+        "t": 3.3667,
+        "bestLocalMs": 200,
+        "bestMae": 2.941,
+        "assumedLocalMs": 366.7,
+        "maeAtAssumed": 19.838
+      },
+      {
+        "k": 102,
+        "t": 3.4,
+        "bestLocalMs": 233.33,
+        "bestMae": 3.125,
+        "assumedLocalMs": 400,
+        "maeAtAssumed": 20.676
+      },
+      {
+        "k": 103,
+        "t": 3.4333,
+        "bestLocalMs": 266.67,
+        "bestMae": 3.003,
+        "assumedLocalMs": 433.3,
+        "maeAtAssumed": 21.199
+      },
+      {
+        "k": 104,
+        "t": 3.4667,
+        "bestLocalMs": 300,
+        "bestMae": 3.87,
+        "assumedLocalMs": 466.7,
+        "maeAtAssumed": 20.831
+      },
+      {
+        "k": 105,
+        "t": 3.5,
+        "bestLocalMs": 333.33,
+        "bestMae": 4.187,
+        "assumedLocalMs": 500,
+        "maeAtAssumed": 21.322
+      },
+      {
+        "k": 106,
+        "t": 3.5333,
+        "bestLocalMs": 400,
+        "bestMae": 6.063,
+        "assumedLocalMs": 533.3,
+        "maeAtAssumed": 20.882
+      },
+      {
+        "k": 107,
+        "t": 3.5667,
+        "bestLocalMs": 433.33,
+        "bestMae": 5.637,
+        "assumedLocalMs": 566.7,
+        "maeAtAssumed": 21.076
+      },
+      {
+        "k": 108,
+        "t": 3.6,
+        "bestLocalMs": 466.67,
+        "bestMae": 4.575,
+        "assumedLocalMs": 600,
+        "maeAtAssumed": 20.211
+      },
+      {
+        "k": 109,
+        "t": 3.6333,
+        "bestLocalMs": 500,
+        "bestMae": 3.076,
+        "assumedLocalMs": 633.3,
+        "maeAtAssumed": 18.523
+      },
+      {
+        "k": 110,
+        "t": 3.6667,
+        "bestLocalMs": 533.33,
+        "bestMae": 3.925,
+        "assumedLocalMs": 666.7,
+        "maeAtAssumed": 16.989
+      },
+      {
+        "k": 111,
+        "t": 3.7,
+        "bestLocalMs": 566.67,
+        "bestMae": 5.452,
+        "assumedLocalMs": 700,
+        "maeAtAssumed": 15.86
+      },
+      {
+        "k": 112,
+        "t": 3.7333,
+        "bestLocalMs": 633.33,
+        "bestMae": 6.505,
+        "assumedLocalMs": 733.3,
+        "maeAtAssumed": 15.015
+      },
+      {
+        "k": 113,
+        "t": 3.7667,
+        "bestLocalMs": 666.67,
+        "bestMae": 4.985,
+        "assumedLocalMs": 766.7,
+        "maeAtAssumed": 14.106
+      },
+      {
+        "k": 114,
+        "t": 3.8,
+        "bestLocalMs": 700,
+        "bestMae": 3.812,
+        "assumedLocalMs": 800,
+        "maeAtAssumed": 13.989
+      },
+      {
+        "k": 115,
+        "t": 3.8333,
+        "bestLocalMs": 733.33,
+        "bestMae": 2.83,
+        "assumedLocalMs": 833.3,
+        "maeAtAssumed": 12.884
+      },
+      {
+        "k": 116,
+        "t": 3.8667,
+        "bestLocalMs": 766.67,
+        "bestMae": 4.255,
+        "assumedLocalMs": 866.7,
+        "maeAtAssumed": 9.315
+      },
+      {
+        "k": 117,
+        "t": 3.9,
+        "bestLocalMs": 866.67,
+        "bestMae": 2.329,
+        "assumedLocalMs": 900,
+        "maeAtAssumed": 8.93
+      },
+      {
+        "k": 118,
+        "t": 3.9333,
+        "bestLocalMs": 833.33,
+        "bestMae": 3.139,
+        "assumedLocalMs": 933.3,
+        "maeAtAssumed": 13.257
+      },
+      {
+        "k": 119,
+        "t": 3.9667,
+        "bestLocalMs": 800,
+        "bestMae": 4.855,
+        "assumedLocalMs": 966.7,
+        "maeAtAssumed": 14.878
+      },
+      {
+        "k": 120,
+        "t": 4,
+        "bestLocalMs": 933.33,
+        "bestMae": 5.985,
+        "assumedLocalMs": 1000,
+        "maeAtAssumed": 16.144
+      },
+      {
+        "k": 121,
+        "t": 4.0333,
+        "bestLocalMs": 966.67,
+        "bestMae": 6.691,
+        "assumedLocalMs": 1033.3,
+        "maeAtAssumed": 16.845
+      },
+      {
+        "k": 122,
+        "t": 4.0667,
+        "bestLocalMs": 1000,
+        "bestMae": 7.349,
+        "assumedLocalMs": 1066.7,
+        "maeAtAssumed": 16.836
+      },
+      {
+        "k": 123,
+        "t": 4.1,
+        "bestLocalMs": 1033.33,
+        "bestMae": 6.746,
+        "assumedLocalMs": 1100,
+        "maeAtAssumed": 15.996
+      },
+      {
+        "k": 124,
+        "t": 4.1333,
+        "bestLocalMs": 1066.67,
+        "bestMae": 5.276,
+        "assumedLocalMs": 1133.3,
+        "maeAtAssumed": 13.61
+      },
+      {
+        "k": 125,
+        "t": 4.1667,
+        "bestLocalMs": 1100,
+        "bestMae": 4.672,
+        "assumedLocalMs": 1166.7,
+        "maeAtAssumed": 12.616
+      },
+      {
+        "k": 126,
+        "t": 4.2,
+        "bestLocalMs": 1133.33,
+        "bestMae": 3.328,
+        "assumedLocalMs": 1200,
+        "maeAtAssumed": 10.464
+      },
+      {
+        "k": 127,
+        "t": 4.2333,
+        "bestLocalMs": 1166.67,
+        "bestMae": 2.612,
+        "assumedLocalMs": 1233.3,
+        "maeAtAssumed": 6.171
+      },
+      {
+        "k": 128,
+        "t": 4.2667,
+        "bestLocalMs": 1200,
+        "bestMae": 2.645,
+        "assumedLocalMs": 1266.7,
+        "maeAtAssumed": 11.086
+      },
+      {
+        "k": 129,
+        "t": 4.3,
+        "bestLocalMs": 1233.33,
+        "bestMae": 4.235,
+        "assumedLocalMs": 1300,
+        "maeAtAssumed": 12.731
+      },
+      {
+        "k": 130,
+        "t": 4.3333,
+        "bestLocalMs": 1266.67,
+        "bestMae": 6.173,
+        "assumedLocalMs": 1333.3,
+        "maeAtAssumed": 10.265
+      },
+      {
+        "k": 131,
+        "t": 4.3667,
+        "bestLocalMs": 1333.33,
+        "bestMae": 5.561,
+        "assumedLocalMs": 1366.7,
+        "maeAtAssumed": 10
+      },
+      {
+        "k": 132,
+        "t": 4.4,
+        "bestLocalMs": 1366.67,
+        "bestMae": 3.41,
+        "assumedLocalMs": 1400,
+        "maeAtAssumed": 7.725
+      },
+      {
+        "k": 133,
+        "t": 4.4333,
+        "bestLocalMs": 1400,
+        "bestMae": 2.035,
+        "assumedLocalMs": 1433.3,
+        "maeAtAssumed": 5.737
+      },
+      {
+        "k": 134,
+        "t": 4.4667,
+        "bestLocalMs": 1433.33,
+        "bestMae": 2.846,
+        "assumedLocalMs": 1466.7,
+        "maeAtAssumed": 6.844
+      },
+      {
+        "k": 135,
+        "t": 4.5,
+        "bestLocalMs": 1466.67,
+        "bestMae": 3.882,
+        "assumedLocalMs": 1500,
+        "maeAtAssumed": 6.366
+      },
+      {
+        "k": 136,
+        "t": 4.5333,
+        "bestLocalMs": 1533.33,
+        "bestMae": 5.016,
+        "assumedLocalMs": 1533.3,
+        "maeAtAssumed": 5.016
+      },
+      {
+        "k": 137,
+        "t": 4.5667,
+        "bestLocalMs": 1566.67,
+        "bestMae": 3.375,
+        "assumedLocalMs": 1566.7,
+        "maeAtAssumed": 3.375
+      },
+      {
+        "k": 138,
+        "t": 4.6,
+        "bestLocalMs": 1600,
+        "bestMae": 2.26,
+        "assumedLocalMs": 1600,
+        "maeAtAssumed": 2.26
+      },
+      {
+        "k": 139,
+        "t": 4.6333,
+        "bestLocalMs": 1633.33,
+        "bestMae": 1.827,
+        "assumedLocalMs": 1633.3,
+        "maeAtAssumed": 1.827
+      },
+      {
+        "k": 140,
+        "t": 4.6667,
+        "bestLocalMs": 1666.67,
+        "bestMae": 1.922,
+        "assumedLocalMs": 1666.7,
+        "maeAtAssumed": 1.922
+      },
+      {
+        "k": 141,
+        "t": 4.7,
+        "bestLocalMs": 1700,
+        "bestMae": 1.829,
+        "assumedLocalMs": 1700,
+        "maeAtAssumed": 1.829
+      },
+      {
+        "k": 142,
+        "t": 4.7333,
+        "bestLocalMs": 1733.33,
+        "bestMae": 3.027,
+        "assumedLocalMs": 1733.3,
+        "maeAtAssumed": 3.027
+      },
+      {
+        "k": 143,
+        "t": 4.7667,
+        "bestLocalMs": 1800,
+        "bestMae": 1.789,
+        "assumedLocalMs": 1766.7,
+        "maeAtAssumed": 2.18
+      },
+      {
+        "k": 144,
+        "t": 4.8,
+        "bestLocalMs": 1766.67,
+        "bestMae": 2.085,
+        "assumedLocalMs": 1800,
+        "maeAtAssumed": 2.253
+      },
+      {
+        "k": 145,
+        "t": 4.8333,
+        "bestLocalMs": 1833.33,
+        "bestMae": 2.201,
+        "assumedLocalMs": 1833.3,
+        "maeAtAssumed": 2.201
+      },
+      {
+        "k": 146,
+        "t": 4.8667,
+        "bestLocalMs": 1866.67,
+        "bestMae": 2.031,
+        "assumedLocalMs": 1866.7,
+        "maeAtAssumed": 2.031
+      },
+      {
+        "k": 147,
+        "t": 4.9,
+        "bestLocalMs": 1900,
+        "bestMae": 1.734,
+        "assumedLocalMs": 1900,
+        "maeAtAssumed": 1.734
+      },
+      {
+        "k": 148,
+        "t": 4.9333,
+        "bestLocalMs": 1933.33,
+        "bestMae": 1.709,
+        "assumedLocalMs": 1933.3,
+        "maeAtAssumed": 1.709
+      },
+      {
+        "k": 149,
+        "t": 4.9667,
+        "bestLocalMs": 1966.67,
+        "bestMae": 1.629,
+        "assumedLocalMs": 1966.7,
+        "maeAtAssumed": 1.629
+      },
+      {
+        "k": 150,
+        "t": 5,
+        "bestLocalMs": 1966.67,
+        "bestMae": 1.595,
+        "assumedLocalMs": 2000,
+        "maeAtAssumed": 1.595
+      },
+      {
+        "k": 151,
+        "t": 5.0333,
+        "bestLocalMs": 1966.67,
+        "bestMae": 1.593,
+        "assumedLocalMs": 2000,
+        "maeAtAssumed": 1.593
+      }
+    ],
+    "keyFrames": [
+      {
+        "k": 98,
+        "t": 3.25,
+        "localMs": 250,
+        "mismatchRatio": 0.18432,
+        "structuralRatio": 0.17357,
+        "mae": 15.222,
+        "rmse": 44.789,
+        "expectedLocalMsAt30fps": 250,
+        "bestLocalMsFromRef": 100,
+        "bestMaeFromRef": 3.257
+      },
+      {
+        "k": 105,
+        "t": 3.5,
+        "localMs": 500,
+        "mismatchRatio": 0.21189,
+        "structuralRatio": 0.20362,
+        "mae": 21.133,
+        "rmse": 55.825,
+        "expectedLocalMsAt30fps": 500,
+        "bestLocalMsFromRef": 333.33,
+        "bestMaeFromRef": 4.187
+      },
+      {
+        "k": 113,
+        "t": 3.75,
+        "localMs": 750,
+        "mismatchRatio": 0.1633,
+        "structuralRatio": 0.15593,
+        "mae": 13.485,
+        "rmse": 41.106,
+        "expectedLocalMsAt30fps": 750,
+        "bestLocalMsFromRef": 666.67,
+        "bestMaeFromRef": 4.985
+      },
+      {
+        "k": 120,
+        "t": 4,
+        "localMs": 1000,
+        "mismatchRatio": 0.17639,
+        "structuralRatio": 0.16999,
+        "mae": 16.361,
+        "rmse": 47.948,
+        "expectedLocalMsAt30fps": 1000,
+        "bestLocalMsFromRef": 933.33,
+        "bestMaeFromRef": 5.985
+      },
+      {
+        "k": 128,
+        "t": 4.25,
+        "localMs": 1250,
+        "mismatchRatio": 0.13327,
+        "structuralRatio": 0.12654,
+        "mae": 9.633,
+        "rmse": 33.073,
+        "expectedLocalMsAt30fps": 1250,
+        "bestLocalMsFromRef": 1200,
+        "bestMaeFromRef": 2.645
+      },
+      {
+        "k": 135,
+        "t": 4.5,
+        "localMs": 1500,
+        "mismatchRatio": 0.09635,
+        "structuralRatio": 0.08543,
+        "mae": 6.382,
+        "rmse": 24.92,
+        "expectedLocalMsAt30fps": 1500,
+        "bestLocalMsFromRef": 1466.67,
+        "bestMaeFromRef": 3.882
+      },
+      {
+        "k": 143,
+        "t": 4.75,
+        "localMs": 1750,
+        "mismatchRatio": 0.06013,
+        "structuralRatio": 0.04712,
+        "mae": 3.898,
+        "rmse": 17.475,
+        "expectedLocalMsAt30fps": 1750,
+        "bestLocalMsFromRef": 1800,
+        "bestMaeFromRef": 1.789
+      },
+      {
+        "k": 150,
+        "t": 5,
+        "localMs": 2000,
+        "mismatchRatio": 0.01852,
+        "structuralRatio": 0.00889,
+        "mae": 1.725,
+        "rmse": 6.73,
+        "expectedLocalMsAt30fps": 2000,
+        "bestLocalMsFromRef": 1966.67,
+        "bestMaeFromRef": 1.595
+      }
+    ]
+  },
+  "slide1Hold": [
+    {
+      "k": 15,
+      "t": 0.5,
+      "mismatchRatio": 0.00005,
+      "structuralRatio": 0,
+      "mae": 0.034,
+      "rmse": 1.155
+    },
+    {
+      "k": 45,
+      "t": 1.5,
+      "mismatchRatio": 0.00005,
+      "structuralRatio": 0,
+      "mae": 0.034,
+      "rmse": 1.155
+    },
+    {
+      "k": 60,
+      "t": 2,
+      "mismatchRatio": 0.00005,
+      "structuralRatio": 0,
+      "mae": 0.034,
+      "rmse": 1.155
+    }
+  ],
+  "slide2PreAnimation": [
+    {
+      "k": 86,
+      "t": 2.867,
+      "mismatchRatio": 0.04129,
+      "structuralRatio": 0.02264,
+      "mae": 2.909,
+      "rmse": 9.551
+    },
+    {
+      "k": 88,
+      "t": 2.933,
+      "mismatchRatio": 0.04103,
+      "structuralRatio": 0.02238,
+      "mae": 2.836,
+      "rmse": 8.523
+    },
+    {
+      "k": 92,
+      "t": 3.067,
+      "mismatchRatio": 0.04177,
+      "structuralRatio": 0.02365,
+      "mae": 2.849,
+      "rmse": 8.578
+    }
+  ],
+  "slide2EndState": [
+    {
+      "k": 149,
+      "t": 4.967,
+      "mismatchRatio": 0.01965,
+      "structuralRatio": 0.00997,
+      "mae": 1.752,
+      "rmse": 6.855
+    },
+    {
+      "k": 151,
+      "t": 5.033,
+      "mismatchRatio": 0.01858,
+      "structuralRatio": 0.00853,
+      "mae": 1.733,
+      "rmse": 6.853
+    },
+    {
+      "k": 152,
+      "t": 5.067,
+      "mismatchRatio": 0.01865,
+      "structuralRatio": 0.00858,
+      "mae": 1.733,
+      "rmse": 6.853
+    }
+  ]
+}

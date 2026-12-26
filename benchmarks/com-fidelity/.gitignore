@@ -1,0 +1,13 @@
+# Generated capture artifacts (never commit PowerPoint output or rendered frames)
+out/
+tmp/
+static/
+frames/
+*.mp4
+*.wmv
+*.log
+*.png
+node_modules/
+
+# Keep committed derived metrics + report
+!results/*.json

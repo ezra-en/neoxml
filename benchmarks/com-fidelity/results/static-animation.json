@@ -1,0 +1,96 @@
+{
+  "fixture": "animation",
+  "label": "Open XML SDK animation.pptx (2 slides, 4:3)",
+  "deck": "benchmarks/fixtures/vendored/openxml-sdk/animation.pptx",
+  "deckSha256": "b81bda36d34258d78329187df6beb99d12bba5a3bd25e7a51506ede016a72191",
+  "slideSizePt": {
+    "widthPt": 720,
+    "heightPt": 540
+  },
+  "width": 960,
+  "height": 720,
+  "capturedAt": "2026-12-26T19:36:15.182Z",
+  "analyzedAt": "2026-12-26T19:38:08.173Z",
+  "powerpoint": {
+    "version": "16.0",
+    "build": "20326"
+  },
+  "chromiumVersion": "151.0.7922.34",
+  "chromiumExecutable": "C:\\Users\\User\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1234\\chrome-headless-shell-win64\\chrome-headless-shell.exe",
+  "threshold": 0.1,
+  "includeAA": false,
+  "slides": [
+    {
+      "slide": 1,
+      "width": 960,
+      "height": 720,
+      "transition": null,
+      "transitionDescriptor": null,
+      "mismatchPixels": 3,
+      "mismatchRatio": 0.000004340277777777778,
+      "structuralPixels": 0,
+      "structuralRatio": 0,
+      "mae": 0.09293836805555555,
+      "maeNorm": 0.00036446418845315906,
+      "rmse": 3.025095891118654,
+      "maxAbsDiff": 228,
+      "changedRatio": 0.0012905092592592593,
+      "renderMs": 0.8,
+      "ourBytes": 21444,
+      "comBytes": 2316,
+      "nodeCount": 2,
+      "textLines": 2,
+      "missingImages": [],
+      "imageFailed": [],
+      "warnings": [
+        "slide 1: timing/animation present (not rendered)"
+      ]
+    },
+    {
+      "slide": 2,
+      "width": 960,
+      "height": 720,
+      "transition": "checker",
+      "transitionDescriptor": {
+        "kind": "checker",
+        "tier": 0,
+        "speed": "slow",
+        "durationMs": 2799
+      },
+      "mismatchPixels": 6011,
+      "mismatchRatio": 0.008696469907407408,
+      "structuralPixels": 467,
+      "structuralRatio": 0.000675636574074074,
+      "mae": 1.4809485918209877,
+      "maeNorm": 0.005807641536552893,
+      "rmse": 6.41075015081246,
+      "maxAbsDiff": 228,
+      "changedRatio": 0.023407118055555554,
+      "renderMs": 0.5,
+      "ourBytes": 395188,
+      "comBytes": 415254,
+      "nodeCount": 2,
+      "textLines": 1,
+      "missingImages": [],
+      "imageFailed": [],
+      "warnings": [
+        "slide 2: timing/animation present (not rendered)"
+      ]
+    }
+  ],
+  "summary": {
+    "slides": 2,
+    "meanMismatchRatio": 0.004350405092592593,
+    "medianMismatchRatio": 0.004350405092592593,
+    "maxMismatchRatio": 0.008696469907407408,
+    "maxMismatchSlide": 2,
+    "meanStructuralRatio": 0.000337818287037037,
+    "maxStructuralRatio": 0.000675636574074074,
+    "maxStructuralSlide": 2,
+    "meanMae": 0.7869434799382716,
+    "maxMae": 1.4809485918209877,
+    "maxMaeSlide": 2,
+    "slidesOver5pct": 0,
+    "slidesOver20pct": 0
+  }
+}
