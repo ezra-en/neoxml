@@ -8,6 +8,7 @@
  */
 
 import type { SlideTimeline } from "../animation/types.ts";
+import type { SlideMediaCue } from "../media/media.ts";
 
 export interface RGBA {
   /** 0..255 */
@@ -530,6 +531,8 @@ export interface SlideScene {
   timeline?: SlideTimeline;
   /** Slide-level actions collected from timing commands (`p:cmd`). */
   actions?: SceneSlideAction[];
+  /** Embedded video/audio media cues resolved from media shapes/rels/timing. */
+  media?: SlideMediaCue[];
   /** Non-fatal fidelity warnings (unsupported features encountered). */
   warnings: string[];
 }
