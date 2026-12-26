@@ -9,12 +9,14 @@
   "workspaces": [
     "packages/*",
     "apps/*",
-    "benchmarks"
+    "benchmarks",
+    "renderers/*"
   ],
   "scripts": {
     "test": "cd packages/neoxml && bun test",
+    "test:shaders": "cd renderers/webgpu && bun test",
     "test:corpus": "bun test benchmarks/corpus.test.ts",
-    "typecheck": "cd packages/neoxml && bun run typecheck && cd ../../apps/harness && bun run typecheck && cd ../../benchmarks && bun run typecheck",
+    "typecheck": "cd packages/neoxml && bun run typecheck && cd ../../apps/harness && bun run typecheck && cd ../../benchmarks && bun run typecheck && cd ../renderers/webgpu && bun run typecheck",
     "build": "cd packages/neoxml && bun run build",
     "bench": "bun run packages/neoxml/bench/bench.ts",
     "inspect": "bun run packages/neoxml/scripts/inspect.ts",
