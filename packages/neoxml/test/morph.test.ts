@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  MORPH_PHASE,
   matchMorphNodes,
   sampleMorphScene,
   type MorphSampleOptions,
@@ -39,6 +40,15 @@ const EASE = {
   p75: 0.84375,
   p1: 1,
 } as const;
+
+// Matched-node smoothstep at progress 0.125 (for early-phase tests).
+const EASE_P125 = 0.125 * 0.125 * (3 - 2 * 0.125);
+
+// Ease-out quadratic fade-in factor at progress 0.5 with fadeInStart = 0.49:
+// r = (0.5 - 0.49) / (1 - 0.49) = 1/51 -> 1 - (50/51)^2 = 101/2601.
+const ENTER_AT_HALF = 1 - (50 / 51) ** 2;
+// Same factor at progress 0.75: r = 26/51 -> 1 - (25/51)^2 = 1976/2601.
+const ENTER_AT_75 = 1 - (25 / 51) ** 2;
 
 function transform(overrides: Partial<SceneTransform> = {}): SceneTransform {
   return {
@@ -472,18 +482,20 @@ describe("morph matching", () => {
       { fromIndex: 0, toIndex: 0, via: "id" },
       { fromIndex: 1, toIndex: 1, via: "id" },
     ]);
-    const result = sampleMorphScene(from, to, undefined, 0.5);
+    // Sample at 0.75 so the to-only node is visible mid-fade-in.
+    const result = sampleMorphScene(from, to, undefined, 0.75);
     expect(result.matched).toBe(2);
     expect(result.toOnly).toBe(1);
     const ids = result.scene.nodes.map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(["1", "1~2", "1~3"]);
     const byId = new Map(result.scene.nodes.map((n) => [n.id, n]));
-    expect(byId.get("1")?.transform.x).toBeCloseTo(5, 8);
-    expect(byId.get("1~2")?.transform.x).toBeCloseTo(150, 8);
+    expect(byId.get("1")?.transform.x).toBeCloseTo(10 * EASE.p75, 8);
+    expect(byId.get("1~2")?.transform.x).toBeCloseTo(100 + 100 * EASE.p75, 8);
     // to-only node id "1" collided, so it received suffix "~3".
     const toOnly = byId.get("1~3");
     expect(toOnly?.transform.x).toBe(400);
+    expect(toOnly?.opacity).toBeCloseTo(ENTER_AT_75, 8);
   });
 
   test("duplicate names pair deterministically in order", () => {
@@ -515,7 +527,8 @@ describe("morph matching", () => {
       shape("1", "shared", { transform: transform({ x: 10 }) }),
       shape("1", "other", { transform: transform({ x: 300 }) }),
     ]);
-    const result = sampleMorphScene(from, to, undefined, 0.5);
+    // Sample at 0.75 so the to-only node is mid-fade-in (second half).
+    const result = sampleMorphScene(from, to, undefined, 0.75);
     expect(result.matched).toBe(1);
     expect(result.toOnly).toBe(1);
     const ids = result.scene.nodes.map((n) => n.id);
@@ -525,7 +538,7 @@ describe("morph matching", () => {
     expect(ids).toContain("1~2");
     const entering = result.scene.nodes.find((n) => n.id === "1~2")!;
     expect(entering.name).toBe("other");
-    expect(entering.opacity).toBe(0.5);
+    expect(entering.opacity).toBeCloseTo(ENTER_AT_75, 8);
     expect(entering.transform.x).toBe(300);
   });
 
@@ -553,9 +566,19 @@ describe("morph matching", () => {
     expect(zero.warnings).toContain(
       "morph: no matching nodes; crossfade fallback",
     );
-    // All nodes faded to 0.5 opacity at midpoint.
-    expect(zero.scene.nodes.length).toBe(6);
-    for (const node of zero.scene.nodes) expect(node.opacity).toBe(0.5);
+    // During the hold gap (before fadeInStart) both unmatched sets vanish.
+    const hold = sampleMorphScene(from, to, undefined, 0.3, { maxMatches: 0 });
+    expect(hold.scene.nodes).toEqual([]);
+    // At 0.5 the to-only half has just begun its fast-start fade-in.
+    expect(zero.scene.nodes.length).toBe(3);
+    for (const node of zero.scene.nodes) {
+      expect(node.opacity).toBeCloseTo(ENTER_AT_HALF, 8);
+    }
+    const late = sampleMorphScene(from, to, undefined, 0.75, { maxMatches: 0 });
+    expect(late.scene.nodes.length).toBe(3);
+    for (const node of late.scene.nodes) {
+      expect(node.opacity).toBeCloseTo(ENTER_AT_75, 8);
+    }
 
     const negative = matchMorphNodes(from.nodes, to.nodes, { maxMatches: -3 });
     expect(negative.matches).toEqual([]);
@@ -949,7 +972,7 @@ describe("morph text and discrete switches", () => {
 // ---------------------------------------------------------------------------
 
 describe("morph unmatched nodes and endpoints", () => {
-  test("unmatched enter/exit fade via eased opacity and are omitted at endpoints", () => {
+  test("unmatched nodes follow sequential schedule: out, hold, in", () => {
     const from = scene([
       shape("old", "Old", { opacity: 1, text: text("Old") }),
       shape("shared", "Shared", {
@@ -974,20 +997,58 @@ describe("morph unmatched nodes and endpoints", () => {
     expect(findNode(at0.scene, "old").opacity).toBe(1);
     expect(findNode(at0.scene, "shared").transform.x).toBe(0);
 
-    const at25 = sampleMorphScene(from, to, undefined, 0.25);
-    expect(at25.scene.nodes.map((n) => n.id)).toEqual(["old", "shared", "new"]);
-    expect(findNode(at25.scene, "old").opacity).toBeCloseTo(1 - EASE.p25, 8);
-    expect(findNode(at25.scene, "new").opacity).toBeCloseTo(0.8 * EASE.p25, 8);
-    expect(findNode(at25.scene, "shared").transform.x).toBeCloseTo(200 * EASE.p25, 8);
+    // Fade-out window [0, 0.25]: smoothstep over the first quarter.
+    const atQuarterOut = sampleMorphScene(from, to, undefined, 0.0625);
+    // r = 0.25 -> smoothstep(0.25) = 0.15625 -> exit factor 0.84375.
+    expect(findNode(atQuarterOut.scene, "old").opacity).toBeCloseTo(
+      0.84375,
+      8,
+    );
+    const atHalfOut = sampleMorphScene(from, to, undefined, 0.125);
+    expect(atHalfOut.scene.nodes.map((n) => n.id)).toEqual(["old", "shared"]);
+    // r = 0.5 -> smoothstep(0.5) = 0.5 -> exit factor 0.5.
+    expect(findNode(atHalfOut.scene, "old").opacity).toBeCloseTo(0.5, 8);
 
+    // At 0.25 fade-out is complete and the to-only node has not started.
+    const at25 = sampleMorphScene(from, to, undefined, 0.25);
+    expect(at25.scene.nodes.map((n) => n.id)).toEqual(["shared"]);
+    expect(findNode(at25.scene, "shared").transform.x).toBeCloseTo(
+      200 * EASE.p25,
+      8,
+    );
+
+    // Hold gap (0.25, 0.49): only matched nodes remain.
+    for (const midProgress of [0.3, 0.4, 0.48]) {
+      const mid = sampleMorphScene(from, to, undefined, midProgress);
+      expect(mid.scene.nodes.map((n) => n.id)).toEqual(["shared"]);
+    }
+
+    // Fade-in window (0.49, 1]: ease-out quadratic (fast-start).
     const at5 = sampleMorphScene(from, to, undefined, 0.5);
-    expect(at5.scene.nodes.map((n) => n.id)).toEqual(["old", "shared", "new"]);
-    expect(findNode(at5.scene, "old").opacity).toBeCloseTo(0.5, 8);
-    expect(findNode(at5.scene, "new").opacity).toBeCloseTo(0.4, 8);
+    expect(at5.scene.nodes.map((n) => n.id)).toEqual(["shared", "new"]);
+    expect(findNode(at5.scene, "new").opacity).toBeCloseTo(
+      0.8 * ENTER_AT_HALF,
+      8,
+    );
+
+    const at60 = sampleMorphScene(from, to, undefined, 0.6);
+    // r = (0.6 - 0.49) / 0.51 = 11/51 -> 1 - (40/51)^2 = 1001/2601.
+    expect(at60.scene.nodes.map((n) => n.id)).toEqual(["shared", "new"]);
+    expect(findNode(at60.scene, "new").opacity).toBeCloseTo(
+      0.8 * (1 - (40 / 51) ** 2),
+      8,
+    );
 
     const at75 = sampleMorphScene(from, to, undefined, 0.75);
-    expect(findNode(at75.scene, "old").opacity).toBeCloseTo(1 - EASE.p75, 8);
-    expect(findNode(at75.scene, "new").opacity).toBeCloseTo(0.8 * EASE.p75, 8);
+    // r = (0.75 - 0.49) / 0.51 = 26/51 -> 1 - (25/51)^2 = 1976/2601.
+    expect(findNode(at75.scene, "new").opacity).toBeCloseTo(
+      0.8 * (1 - (25 / 51) ** 2),
+      8,
+    );
+    expect(findNode(at75.scene, "shared").transform.x).toBeCloseTo(
+      200 * EASE.p75,
+      8,
+    );
 
     const at1 = sampleMorphScene(from, to, undefined, 1);
     expect(at1.scene.nodes.map((n) => n.id)).toEqual(["shared", "new"]);
@@ -995,7 +1056,30 @@ describe("morph unmatched nodes and endpoints", () => {
     expect(findNode(at1.scene, "shared").transform.x).toBe(200);
   });
 
-  test("from-only below matched below to-only in z-order at midpoint", () => {
+  test("MORPH_PHASE documents the normalized COM-calibrated schedule", () => {
+    expect(MORPH_PHASE).toEqual({
+      fadeOutEnd: 0.25,
+      fadeInStart: 0.49,
+      fadeInEnd: 1,
+    });
+    // Different geometries prevent heuristic matching (unmatched-only).
+    const from = scene([shape("old", "Old", { geometry: "rect" })]);
+    const to = scene([shape("new", "New", { geometry: "ellipse" })]);
+    // Unmatched-only endpoints are exact and NaN clamps to progress 0.
+    expect(
+      sampleMorphScene(from, to, undefined, 0).scene.nodes.map((n) => n.id),
+    ).toEqual(["old"]);
+    expect(
+      sampleMorphScene(from, to, undefined, Number.NaN).scene.nodes.map(
+        (n) => n.id,
+      ),
+    ).toEqual(["old"]);
+    expect(
+      sampleMorphScene(from, to, undefined, 1).scene.nodes.map((n) => n.id),
+    ).toEqual(["new"]);
+  });
+
+  test("from-only below matched below to-only (no overlap; check phases)", () => {
     const from = scene([
       shape("exit", "Exit", { text: text("Exit") }),
       shape("m", "M", { text: text("M") }),
@@ -1005,13 +1089,15 @@ describe("morph unmatched nodes and endpoints", () => {
       shape("m", "M", { text: text("M") }),
       shape("enter", "Enter", { text: text("Enter") }),
     ]);
-    const res = sampleMorphScene(from, to, undefined, 0.5);
-    expect(res.scene.nodes.map((n) => n.id)).toEqual([
-      "exit",
-      "m2",
-      "m",
-      "enter",
-    ]);
+    // Early: exiting nodes sit below matched nodes.
+    const early = sampleMorphScene(from, to, undefined, 0.125);
+    expect(early.scene.nodes.map((n) => n.id)).toEqual(["exit", "m2", "m"]);
+    // Hold: unmatched nodes are gone until the fade-in starts.
+    const hold = sampleMorphScene(from, to, undefined, 0.48);
+    expect(hold.scene.nodes.map((n) => n.id)).toEqual(["m"]);
+    // Late: entering nodes sit above matched nodes.
+    const late = sampleMorphScene(from, to, undefined, 0.75);
+    expect(late.scene.nodes.map((n) => n.id)).toEqual(["m", "enter"]);
   });
 
   test("endpoint visual equivalence: counted nodes and opacities match from/to", () => {
@@ -1064,7 +1150,7 @@ describe("morph unmatched nodes and endpoints", () => {
 // ---------------------------------------------------------------------------
 
 describe("morph fallback", () => {
-  test("no matches -> fallback true with warning and crossfade opacity", () => {
+  test("no matches -> fallback true with warning and sequential unmatched fades", () => {
     const from = scene([shape("a", "Alpha", { text: text("One") })]);
     const to = scene([shape("b", "Beta", { text: text("Two") })]);
     const res = sampleMorphScene(from, to, undefined, 0.25);
@@ -1079,11 +1165,17 @@ describe("morph fallback", () => {
       "morph: no matching nodes; crossfade fallback",
     );
     expect(new Set(res.warnings).size).toBe(res.warnings.length);
-    // from-only exits, to-only enters.
-    const a = findNode(res.scene, "a");
-    const b = findNode(res.scene, "b");
-    expect(a.opacity).toBeCloseTo(1 - EASE.p25, 8);
-    expect(b.opacity).toBeCloseTo(EASE.p25, 8);
+    // At 0.25 the schedule is between fade-out and hold: both unmatched nodes
+    // are omitted (background only).
+    expect(res.scene.nodes).toEqual([]);
+
+    const early = sampleMorphScene(from, to, undefined, 0.125);
+    expect(early.scene.nodes.map((n) => n.id)).toEqual(["a"]);
+    expect(findNode(early.scene, "a").opacity).toBeCloseTo(0.5, 8);
+
+    const late = sampleMorphScene(from, to, undefined, 0.75);
+    expect(late.scene.nodes.map((n) => n.id)).toEqual(["b"]);
+    expect(findNode(late.scene, "b").opacity).toBeCloseTo(ENTER_AT_75, 8);
 
     const at0 = sampleMorphScene(from, to, undefined, 0);
     expect(at0.scene.nodes.map((n) => n.id)).toEqual(["a"]);
@@ -1120,16 +1212,21 @@ describe("morph fallback", () => {
     expect(res.warnings).toEqual([]);
 
     const onlyFrom = scene([shape("a", "A")]);
-    const res2 = sampleMorphScene(onlyFrom, empty, undefined, 0.5);
+    const res2 = sampleMorphScene(onlyFrom, empty, undefined, 0.125);
     expect(res2.fallback).toBe(false);
     expect(res2.matched).toBe(0);
     expect(res2.fromOnly).toBe(1);
     expect(res2.toOnly).toBe(0);
     expect(res2.scene.nodes[0]!.opacity).toBe(0.5);
 
-    const res3 = sampleMorphScene(empty, onlyFrom, undefined, 0.5);
+    const held = sampleMorphScene(onlyFrom, empty, undefined, 0.5);
+    expect(held.fallback).toBe(false);
+    expect(held.scene.nodes).toEqual([]);
+
+    const res3 = sampleMorphScene(empty, onlyFrom, undefined, 0.75);
     expect(res3.fallback).toBe(false);
     expect(res3.scene.nodes.length).toBe(1);
+    expect(res3.scene.nodes[0]!.opacity).toBeCloseTo(ENTER_AT_75, 8);
   });
 });
 
@@ -1431,11 +1528,37 @@ describe("morph groups", () => {
     expect(g.id).toBe("g");
     expect(g.transform.x).toBe(20);
     expect(g.opacity).toBeCloseTo(0.6, 8);
-    expect(g.children.map((c) => c.id)).toEqual(["c2", "c1", "c3"]);
-    expect(g.children[0]!.opacity).toBeCloseTo(0.5, 8);
-    expect(g.children[1]!.transform.x).toBe(50);
-    expect(g.children[2]!.opacity).toBeCloseTo(0.5, 8);
-    expect(new Set(g.children.map((c) => c.id)).size).toBe(3);
+    // At 0.5 the added to-only child has just begun its fast-start fade-in.
+    expect(g.children.map((c) => c.id)).toEqual(["c1", "c3"]);
+    expect(g.children[0]!.transform.x).toBe(50);
+    expect(g.children[1]!.opacity).toBeCloseTo(ENTER_AT_HALF, 8);
+
+    // At 0.48 the schedule is still in its hold gap: no unmatched children.
+    const held = sampleMorphScene(from, to, undefined, 0.48);
+    const gh = held.scene.nodes[0]!;
+    if (gh.kind !== "group") throw new Error("expected group");
+    expect(gh.children.map((c) => c.id)).toEqual(["c1"]);
+
+    // Early fade-out: removed child below matched child.
+    const early = sampleMorphScene(from, to, undefined, 0.125);
+    const ge = early.scene.nodes[0]!;
+    if (ge.kind !== "group") throw new Error("expected group");
+    expect(ge.children.map((c) => c.id)).toEqual(["c2", "c1"]);
+    expect(ge.children[0]!.opacity).toBeCloseTo(0.5, 8);
+    expect(ge.children[1]!.transform.x).toBeCloseTo(100 * EASE_P125, 8);
+    expect(ge.transform.x).toBeCloseTo(40 * EASE_P125, 8);
+    expect(ge.opacity).toBeCloseTo(0.8 - 0.4 * EASE_P125, 8);
+
+    // Late fade-in: added child above matched child.
+    const late = sampleMorphScene(from, to, undefined, 0.75);
+    const gl = late.scene.nodes[0]!;
+    if (gl.kind !== "group") throw new Error("expected group");
+    expect(gl.children.map((c) => c.id)).toEqual(["c1", "c3"]);
+    expect(gl.children[0]!.transform.x).toBeCloseTo(100 * EASE.p75, 8);
+    expect(gl.children[1]!.opacity).toBeCloseTo(ENTER_AT_75, 8);
+    expect(gl.transform.x).toBeCloseTo(40 * EASE.p75, 8);
+    expect(gl.opacity).toBeCloseTo(0.8 - 0.4 * EASE.p75, 8);
+    expect(new Set(gl.children.map((c) => c.id)).size).toBe(2);
 
     const at1 = sampleMorphScene(from, to, undefined, 1);
     const g1 = at1.scene.nodes[0]!;
@@ -1466,8 +1589,37 @@ describe("morph groups", () => {
     expect(res.toOnly).toBe(2);
     const g = res.scene.nodes[0]!;
     if (g.kind !== "group") throw new Error("expected group");
-    expect(g.children.length).toBe(4);
-    for (const child of g.children) expect(child.opacity).toBe(0.5);
+    // At 0.5 the two to-only children have just begun their fade-in.
+    expect(g.children.map((c) => c.id)).toEqual(["a", "b"]);
+    for (const child of g.children) {
+      expect(child.opacity).toBeCloseTo(ENTER_AT_HALF, 8);
+    }
+
+    // Hold gap: all four unmatched children are omitted.
+    const held = sampleMorphScene(from, to, undefined, 0.3, { maxMatches: 1 });
+    const gh = held.scene.nodes[0]!;
+    if (gh.kind !== "group") throw new Error("expected group");
+    expect(gh.children.length).toBe(0);
+
+    const early = sampleMorphScene(from, to, undefined, 0.125, {
+      maxMatches: 1,
+    });
+    const ge = early.scene.nodes[0]!;
+    if (ge.kind !== "group") throw new Error("expected group");
+    expect(ge.children.map((c) => c.id)).toEqual(["a", "b"]);
+    for (const child of ge.children) {
+      expect(child.opacity).toBeCloseTo(0.5, 8);
+    }
+
+    const late = sampleMorphScene(from, to, undefined, 0.75, {
+      maxMatches: 1,
+    });
+    const gl = late.scene.nodes[0]!;
+    if (gl.kind !== "group") throw new Error("expected group");
+    expect(gl.children.map((c) => c.id)).toEqual(["a", "b"]);
+    for (const child of gl.children) {
+      expect(child.opacity).toBeCloseTo(ENTER_AT_75, 8);
+    }
   });
 
   test("group children duplicate ids/names are uniquified deterministically", () => {
@@ -1492,25 +1644,35 @@ describe("morph groups", () => {
     expect(g.children[1]!.transform.x).toBe(110);
   });
 
-  test("unmatched group fades as a single node", () => {
+  test("unmatched group follows the single-node schedule", () => {
     const from = scene([
       group("gone", "Gone", [shape("child", "Child")]),
     ]);
     const to = scene([
       group("new", "New", [shape("child2", "Child2")]),
     ]);
-    const res = sampleMorphScene(from, to, undefined, 0.5);
+    const res = sampleMorphScene(from, to, undefined, 0.125);
     expect(res.fallback).toBe(true);
     expect(res.matched).toBe(0);
     expect(res.fromOnly).toBe(1);
     expect(res.toOnly).toBe(1);
-    expect(res.scene.nodes.length).toBe(2);
+    expect(res.scene.nodes.length).toBe(1);
     const gone = res.scene.nodes[0]!;
     if (gone.kind !== "group") throw new Error("expected group");
     expect(gone.opacity).toBe(0.5);
     expect(gone.children.length).toBe(1);
     expect(gone.children[0]!.id).toBe("child");
-    expect(res.scene.nodes[1]!.opacity).toBe(0.5);
+
+    const held = sampleMorphScene(from, to, undefined, 0.48);
+    expect(held.scene.nodes).toEqual([]);
+
+    const at5 = sampleMorphScene(from, to, undefined, 0.5);
+    expect(at5.scene.nodes.length).toBe(1);
+    expect(at5.scene.nodes[0]!.opacity).toBeCloseTo(ENTER_AT_HALF, 8);
+
+    const late = sampleMorphScene(from, to, undefined, 0.75);
+    expect(late.scene.nodes.length).toBe(1);
+    expect(late.scene.nodes[0]!.opacity).toBeCloseTo(ENTER_AT_75, 8);
   });
 });
 

@@ -13,15 +13,29 @@
 //      either identical non-empty shape text (nearest transform wins) or a
 //      near-identical transform (shapes without text, pictures with the same
 //      image part, connectors).
-// Unmatched from-nodes fade out underneath (`opacity * (1 - eased)`) and are
-// omitted once their opacity reaches 0 (so they are gone at progress 1).
-// Unmatched to-nodes fade in on top (`opacity * eased`) and are omitted at
-// progress 0. Z-order of the output is: exiting from-only nodes (from z-order),
-// then matched nodes (from z-order), then entering to-only nodes (to z-order).
+// Unmatched nodes follow PowerPoint's sequential Morph schedule instead of a
+// full-range crossfade (COM calibration, benchmarks/com-fidelity/REPORT.md
+// §3.1; declared 2000 ms `spd=slow`, observed ~1.84–1.97 s):
+//   - [0, fadeOutEnd=0.25]: from-nodes fade out underneath with smoothstep
+//     (`opacity * (1 - smoothstep(p / 0.25))`), omitted once opacity hits 0.
+//     Measured fade-out ≈0.42–0.48 s of ~1.9 s ≈ 0.23–0.25.
+//   - (0.25, fadeInStart=0.49): hold gap (≈0.5 s measured); both unmatched sets
+//     are omitted and only matched nodes/background remain.
+//   - (fadeInStart=0.49, 1]: to-nodes fade in on top with a fast-start ease-out
+//     quadratic (`opacity * (1 - (1 - r)^2)`, r = (p - 0.49) / 0.51), omitted
+//     at/before 0.49. Measured fade-in onset ≈2.95 s normalizes to ≈0.48–0.49
+//     and duration ≈0.9–1.0 s (0.51·1.9 s ≈ 0.97 s); the curve fits the COM
+//     opacity samples at rms ≈0.017 when normalized to the ~1.9 s span.
+// Exiting and entering nodes never overlap in time. Z-order of the output is:
+// exiting from-only nodes (from z-order), then matched nodes (from z-order),
+// then entering to-only nodes (to z-order).
 //
 // Matching and blending rules for matched nodes:
 //   - progress is clamped to 0..1 (non-finite -> 0) and eased with smoothstep
 //     (`t = p*p*(3-2p)`); continuous properties are lerped by eased t.
+//     Matched interpolation (and background blending) stays full-range/eased:
+//     the calibration fixture has only 3 matched nodes, too few to fit a
+//     separate curve, so the existing smoothstep ease is kept unchanged.
 //   - transform x/y/width/height/rotation, opacity: lerped. flipH/flipV switch
 //     at progress >= 0.5 (eased >= 0.5). clipToBox, name, hyperlinks and other
 //     discrete metadata also switch at midpoint (tie goes to the incoming side).
@@ -47,7 +61,7 @@
 //     paint types or images switch at midpoint with a warning.
 // If both scenes have nodes but nothing matches, fallback=true and
 // "morph: no matching nodes; crossfade fallback" is reported; the unmatched
-// fade rules still produce a node-level crossfade.
+// phase rules still produce a node-level sequential fade-out/hold/fade-in.
 
 import type { MorphOptions, MorphResult } from "./types.ts";
 import type {
@@ -112,6 +126,27 @@ export interface MorphMatchResult {
 
 const DEFAULT_MAX_MATCHES = 200;
 
+/**
+ * Normalized phase boundaries (progress 0..1) for unmatched-node fades in the
+ * Morph transition, calibrated from desktop PowerPoint COM captures
+ * (benchmarks/com-fidelity/REPORT.md §3.1) of a declared 2000 ms `spd=slow`
+ * morph that actually measured ~1.84–1.97 s (≈1.9 s):
+ *   - fade-out: smoothstep over [0, 0.25] ≈ 0.48 s of ~1.9 s (measured
+ *     0.42–0.48 s; declared-time equivalent 0.50 s);
+ *   - hold gap: (0.25, 0.49) ≈ 0.46 s (measured ~0.5 s);
+ *   - fade-in: ease-out quadratic over (0.49, 1] ≈ 0.97 s (measured onset
+ *     ≈2.95 s → normalized ≈0.48–0.49; measured duration ~0.9–1.0 s,
+ *     fast-start; declared-time equivalent 1.02 s). The boundary is 0.49
+ *     rather than 0.50 so progress 0.5 lies just inside the fade-in (matching
+ *     the measured onset) instead of on its zero-opacity edge.
+ * Matched nodes and the background keep the full-range smoothstep ease.
+ */
+export const MORPH_PHASE = {
+  fadeOutEnd: 0.25,
+  fadeInStart: 0.49,
+  fadeInEnd: 1,
+} as const;
+
 const VISUAL_KINDS: ReadonlySet<SceneNodeKind> = new Set([
   "shape",
   "connector",
@@ -123,6 +158,10 @@ const ORIGIN_CROP: ImageCrop = { left: 0, top: 0, right: 0, bottom: 0 };
 interface MorphContext {
   eased: number;
   switched: boolean;
+  /** Opacity multiplier for unmatched from-nodes at the current progress. */
+  exitFactor: number;
+  /** Opacity multiplier for unmatched to-nodes at the current progress. */
+  enterFactor: number;
   mode: MorphMode;
   warnings: Set<string>;
   usedIds: Set<string>;
@@ -215,6 +254,29 @@ function lerpColor(a: RGBA, b: RGBA, t: number): RGBA {
 
 function smoothstep(p: number): number {
   return p * p * (3 - 2 * p);
+}
+
+/**
+ * Unmatched from-node opacity multiplier: smoothstep fade-out over the first
+ * quarter of progress, then gone for the hold gap and the fade-in half.
+ */
+function unmatchedExitFactor(progress: number): number {
+  if (progress <= 0) return 1;
+  if (progress >= MORPH_PHASE.fadeOutEnd) return 0;
+  return 1 - smoothstep(progress / MORPH_PHASE.fadeOutEnd);
+}
+
+/**
+ * Unmatched to-node opacity multiplier: absent through the fade-out and hold
+ * gap, then a fast-start ease-out quadratic fade-in over the latter half.
+ */
+function unmatchedEnterFactor(progress: number): number {
+  if (progress <= MORPH_PHASE.fadeInStart) return 0;
+  if (progress >= MORPH_PHASE.fadeInEnd) return 1;
+  const span = MORPH_PHASE.fadeInEnd - MORPH_PHASE.fadeInStart;
+  const local = (progress - MORPH_PHASE.fadeInStart) / span;
+  const inverse = 1 - local;
+  return 1 - inverse * inverse;
 }
 
 function addWarning(ctx: MorphContext, message: string): void {
@@ -1161,8 +1223,8 @@ function morphNodeList(
   ctx.counts.toOnly += toOnly.length;
 
   const out: SceneNode[] = [];
-  // Exiting nodes below matched/entering nodes.
-  const exitFactor = 1 - ctx.eased;
+  // Exiting nodes below matched/entering nodes (first-quarter fade-out).
+  const exitFactor = ctx.exitFactor;
   for (const fi of fromOnly) {
     const faded = cloneFaded(fromNodes[fi]!, exitFactor, ctx);
     if (faded !== undefined) out.push(faded);
@@ -1174,8 +1236,8 @@ function morphNodeList(
     ctx.counts.matched += 1;
     out.push(morphMatchedNode(fromNodes[fi]!, toNodes[assignment.toIndex]!, ctx));
   }
-  // Entering nodes above everything else in to z-order.
-  const enterFactor = ctx.eased;
+  // Entering nodes above everything else in to z-order (second-half fade-in).
+  const enterFactor = ctx.enterFactor;
   for (const ti of toOnly) {
     const faded = cloneFaded(toNodes[ti]!, enterFactor, ctx);
     if (faded !== undefined) out.push(faded);
@@ -1191,6 +1253,14 @@ function morphNodeList(
  * Samples the Morph transition between two slide scenes at `progress` (0..1).
  * Pure/deterministic: inputs are never mutated, and the returned scene is a
  * fresh JSON-serializable SlideScene.
+ *
+ * Unmatched nodes follow PowerPoint's sequential schedule (see MORPH_PHASE):
+ * outgoing-only nodes smoothly fade out in the first quarter, a hold gap
+ * follows, then incoming-only nodes ease out into view over the latter half
+ * (starting at progress 0.49).
+ * Matched nodes and the background interpolate over the full 0..1 range with
+ * smoothstep easing. Endpoints are exact: progress 0 is the from scene and
+ * progress 1 is the to scene.
  *
  * Overload 1 accepts MorphSampleOptions (frozen MorphOptions + optional
  * `option`); overload 2 is the frozen MorphOptions contract signature.
@@ -1225,6 +1295,8 @@ export function sampleMorphScene(
   const ctx: MorphContext = {
     eased,
     switched,
+    exitFactor: unmatchedExitFactor(clampedProgress),
+    enterFactor: unmatchedEnterFactor(clampedProgress),
     mode,
     warnings,
     usedIds: new Set<string>(),
