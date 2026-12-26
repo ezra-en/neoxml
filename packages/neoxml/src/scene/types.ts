@@ -44,6 +44,25 @@ export type Paint =
       stops: readonly GradientStop[];
     };
 
+/** OOXML line-end decoration preset (a:headEnd / a:tailEnd type). */
+export type LineEndType =
+  | "triangle"
+  | "stealth"
+  | "diamond"
+  | "oval"
+  | "arrow";
+
+/** Relative arrowhead size preset (sm | med | lg); default med. */
+export type LineEndSize = "sm" | "med" | "lg";
+
+export interface LineEndStyle {
+  type: LineEndType;
+  /** Arrowhead width relative to line width; omitted means "med". */
+  width?: LineEndSize;
+  /** Arrowhead length relative to line width; omitted means "med". */
+  length?: LineEndSize;
+}
+
 export interface StrokeStyle {
   paint: Paint;
   /** px */
@@ -52,6 +71,10 @@ export interface StrokeStyle {
   dash?: readonly number[];
   cap?: "butt" | "round" | "square";
   join?: "miter" | "round" | "bevel";
+  /** Decoration at the start point of an open line/connector. */
+  headEnd?: LineEndStyle;
+  /** Decoration at the end point of an open line/connector. */
+  tailEnd?: LineEndStyle;
 }
 
 export type TextAlign = "left" | "center" | "right" | "justify";
@@ -273,6 +296,8 @@ export interface SceneShapeNode extends SceneNodeBase {
   adjustments?: number[];
   fill: Paint;
   stroke?: StrokeStyle;
+  /** Image fill from a:blipFill in the shape properties, drawn clipped to the geometry. */
+  imageFill?: SceneImage;
   text?: SceneText;
 }
 
