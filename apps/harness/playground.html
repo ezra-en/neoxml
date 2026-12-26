@@ -81,7 +81,19 @@
       .btn:hover { border-color: var(--blue2); background: #1a3150; }
       .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
       .btn.primary:hover { background: #2f6fe0; }
+      .btn.step { background: #b45309; border-color: #f59e0b; color: #fff7ed; }
+      .btn.step:hover { background: #d97706; border-color: #fbbf24; }
+      .btn.trigger { background: #0f3b36; border-color: #14b8a6; color: #ccfbf1; }
+      .btn.trigger:hover { background: #115e59; border-color: #2dd4bf; }
+      .btn.small { padding: 4px 10px; font-size: 11.5px; border-radius: 7px; }
+      .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+      .btn:hover:disabled { border-color: #33527d; background: #172a45; }
+      .btn.primary:hover:disabled { border-color: var(--blue); background: var(--blue); }
+      .btn.step:hover:disabled { border-color: #f59e0b; background: #b45309; }
+      .btn.trigger:hover:disabled { border-color: #14b8a6; background: #0f3b36; }
+      [hidden] { display: none !important; }
       input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--blue); }
+      input[type="range"]:disabled { opacity: 0.42; }
       .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; min-width: 74px; text-align: right; }
       .meta { margin-top: 10px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
       .pill {
@@ -90,8 +102,55 @@
       }
       .pill.warn { color: #fde68a; border-color: #6b5420; background: #2a2213; }
       .pill.ok { color: #a7f3d0; border-color: #1f5a48; background: #0f2a24; }
-      .status { margin-top: 8px; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+      .pill.state-playing { color: #a7f3d0; border-color: #1f5a48; background: #0f2a24; }
+      .pill.state-paused { color: #cbd5e1; border-color: #3b4d66; background: #16233a; }
+      .pill.state-waiting { color: #fde68a; border-color: #8a6415; background: #33270f; }
+      .pill.state-ended { color: #c4b5fd; border-color: #4c3f86; background: #1d1738; }
+      .status { margin-top: 10px; font-size: 12.5px; color: var(--muted); min-height: 18px; line-height: 1.7; }
       .status strong { color: var(--text); font-weight: 600; }
+      .steps { display: grid; gap: 4px; margin-top: 8px; max-height: 142px; overflow: auto; }
+      .step-row {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        padding: 4px 8px; border: 1px solid transparent; border-radius: 7px;
+        font-size: 11.5px; color: #8ea1bb; font-variant-numeric: tabular-nums;
+      }
+      .step-row .step-idx { min-width: 14px; color: #6f84a1; font-weight: 700; }
+      .step-row .step-range { color: #a8b8ce; }
+      .step-row .step-trigger strong { color: #99f6e4; font-weight: 600; }
+      .step-row.active { background: #13253f; border-color: #2d4f7c; color: var(--text); }
+      .step-row.waiting { border-color: #8a6415; background: rgba(51, 39, 15, 0.7); }
+      .step-row.done .step-idx { color: #34d399; }
+      .media-head {
+        display: flex; align-items: center; gap: 10px; margin-top: 14px;
+        padding-top: 10px; border-top: 1px solid rgba(38, 58, 87, 0.65);
+      }
+      .media-title {
+        color: var(--muted); font-size: 11.5px; font-weight: 700;
+        letter-spacing: 0.05em; text-transform: uppercase;
+      }
+      .media-head .media-title { margin-right: auto; }
+      .media-status { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+      .media-status .pill { margin-right: 5px; }
+      .media-fail { color: #fca5a5; font-size: 11.5px; margin-top: 2px; word-break: break-word; }
+      .media-list { display: grid; gap: 4px; margin-top: 6px; max-height: 150px; overflow: auto; }
+      .media-item {
+        display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px;
+        align-items: center; padding: 5px 8px; border: 1px solid #223752;
+        border-radius: 7px; background: rgba(9, 18, 32, 0.55);
+        font-size: 11.5px; color: #9fb1c9;
+      }
+      .media-item.active { border-color: #1f5a48; background: rgba(16, 48, 40, 0.5); color: var(--text); }
+      .media-item.playing { border-color: #22c55e; }
+      .media-item.failed { border-color: #7f2d2d; background: rgba(66, 22, 22, 0.45); color: #fecaca; }
+      .media-part { display: flex; gap: 2px; align-items: baseline; min-width: 0; overflow: hidden; }
+      .media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .media-meta { color: #7f92ad; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+      .media-item .pill { margin-right: 0; }
+      .media-state { font-size: 11px; color: #8ea1bb; white-space: nowrap; text-align: right; }
+      .media-item.active .media-state { color: #a7f3d0; }
+      .media-item.failed .media-state { color: #fca5a5; }
+      .tr-media { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+      .tr-media-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
       .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
       .slide-opts { display: flex; gap: 10px; flex-wrap: wrap; }
       .slide-opts label { flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; min-width: 120px; }
@@ -118,7 +177,7 @@
     <main>
       <section class="card" id="anim-card">
         <h2>Animations</h2>
-        <div class="hint">Deterministic <code>sampleSlideAt(scene, timeMs)</code> rendered through Canvas2D.</div>
+        <div class="hint">Step-aware <code>AnimationPlayer</code> (click / interactive triggers) rendered through Canvas2D, with embedded audio/video cues synced via <code>DomMediaStore</code>.</div>
         <div class="slide-opts">
           <label>Slide <select id="anim-slide"></select></label>
           <label>Speed <select id="anim-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
@@ -129,11 +188,24 @@
         </div>
         <div class="row">
           <button id="anim-play" class="btn primary" disabled>Play</button>
+          <button id="anim-next-step" class="btn step" hidden disabled>Next step ▸</button>
+          <button id="anim-next" class="btn" disabled>Next</button>
+          <button id="anim-trigger" class="btn trigger" hidden disabled>Trigger</button>
           <button id="anim-restart" class="btn" disabled>Restart</button>
+        </div>
+        <div class="row">
           <input id="anim-scrub" type="range" min="0" max="1000" value="0" step="1" disabled />
           <span id="anim-time" class="time">0.00 / 0.00s</span>
         </div>
+        <div id="anim-status" class="status" data-status="loading" aria-live="polite"></div>
         <div id="anim-meta" class="meta"></div>
+        <div id="anim-steps" class="steps" hidden></div>
+        <div class="media-head">
+          <span class="media-title">Media</span>
+          <button id="anim-mute" class="btn small" aria-pressed="false" disabled>Mute</button>
+        </div>
+        <div id="anim-media-status" class="media-status">Loading slide…</div>
+        <div id="anim-media" class="media-list"></div>
       </section>
 
       <section class="card" id="trans-card">
@@ -173,6 +245,7 @@
           <span id="tr-time" class="time">0.00 / 1.60s</span>
         </div>
         <div id="tr-status" class="status"></div>
+        <div id="tr-media" class="tr-media"></div>
         <div class="legend">
           <span><dote>●</dote> Tier 0: Canvas2D exact</span>
           <span>WebGL2: cube, flip, doors, window, gallery, rotate, orbit, ripple, vortex + fade/push/wipe</span>
