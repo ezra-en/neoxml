@@ -835,7 +835,9 @@ describe("renderExportFrame Canvas2D transitions", () => {
     const lateDraws = callsOf(lateCtx, "drawImage");
     expect(lateDraws).toHaveLength(2);
     expect(lateDraws[0]?.alpha).toBeCloseTo(1, 10);
-    expect(lateDraws[1]?.alpha).toBeCloseTo(progress, 10);
+    // Fade uses the calibrated smoothstep easing.
+    const eased = progress * progress * (3 - 2 * progress);
+    expect(lateDraws[1]?.alpha).toBeCloseTo(eased, 10);
 
     // Frame 60 is a slide segment: no scratch canvases, no transition compositing.
     const slideFactory = makeFactory();

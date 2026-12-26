@@ -34,7 +34,6 @@ export const TIER0_KINDS: ReadonlySet<string> = new Set([
   "uncover",
   "randombar",
   "blinds",
-  "checker",
   "dissolve",
   "shape",
   "wheel",
@@ -76,6 +75,9 @@ export const TIER2_KINDS: ReadonlySet<string> = new Set([
   "airplane",
   "origami",
   "prestige",
+  // COM fidelity pass 1: PowerPoint's Checker is a 3D checkerboard of tiles
+  // flipping about alternating axes over black gaps, not a flat 2D mask.
+  "checker",
 ]);
 
 /** Tier 3: fragment shaders / distortion. */
@@ -176,6 +178,151 @@ export function classifyTransition(kind: string): TransitionTier {
 }
 
 // ---------------------------------------------------------------------------
+// COM fidelity calibration (pass 1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Default transition durations for OOXML `p:transition/@spd` values when no
+ * explicit `p14:dur` / `durationMs` is present.
+ *
+ * Calibrated from the PowerPoint COM reference capture (see
+ * benchmarks/com-fidelity/REPORT.md §3):
+ * - `slow`: wipe measured 806 ms linear (and 0.93 s incl. tails); push
+ *   smoothstep fit 895 ms; checker 0.8–0.93 s. Rounded to 800 ms.
+ * - `med`: not measured without an explicit `p14:dur` in the pass-1 fixture
+ *   (its fade declared both `spd="med"` and `p14:dur="700"`, observed
+ *   0.70–0.80 s). Chosen as 500 ms — the historical OOXML "medium" preset
+ *   relative to the calibrated slow ~0.8 s (0.625×), pending a dedicated
+ *   no-`p14:dur` capture.
+ * - `fast`: not present in the fixture; chosen as 250 ms (half of medium),
+ *   the usual slow:med:fast geometric progression.
+ *
+ * Explicit finite `durationMs` always wins (including 0 / negative values,
+ * which suppress the transition downstream); unknown or missing speeds leave
+ * `durationMs` unset so callers (e.g. the export planner) can apply their own
+ * fallback.
+ */
+export const TRANSITION_SPEED_DURATIONS: Readonly<
+  Record<"slow" | "med" | "fast", number>
+> = Object.freeze({
+  slow: 800,
+  med: 500,
+  fast: 250,
+});
+
+/**
+ * Maps an OOXML transition speed token to its calibrated default duration in
+ * milliseconds. Trims, lower-cases, and accepts `med` / `medium`. Returns
+ * `undefined` for missing or unknown tokens.
+ */
+export function resolveTransitionSpeedDurationMs(
+  speed: unknown,
+): number | undefined {
+  if (typeof speed !== "string") return undefined;
+  const token = speed.trim().toLowerCase();
+  if (token === "slow") return TRANSITION_SPEED_DURATIONS.slow;
+  if (token === "med" || token === "medium") {
+    return TRANSITION_SPEED_DURATIONS.med;
+  }
+  if (token === "fast") return TRANSITION_SPEED_DURATIONS.fast;
+  return undefined;
+}
+
+export type TransitionEasing = "smoothstep" | "linear";
+
+/**
+ * Easing curve applied to the linear time fraction for a transition kind.
+ *
+ * Calibrated from COM pass 1: PowerPoint's fade and push progress follow an
+ * ease-in-out smoothstep curve (push smoothstep fit rms 0.010 vs linear 0.038;
+ * fade smoothstep fit rms 0.013 vs linear 0.046). Wipe translates linearly
+ * (linearity rms 4.5 px over the whole slide width), and cut is instantaneous;
+ * all other kinds currently stay linear pending per-effect measurements.
+ */
+export function transitionEasing(kind: string): TransitionEasing {
+  const normalized = normalizeTransitionKind(kind);
+  return normalized === "fade" || normalized === "push"
+    ? "smoothstep"
+    : "linear";
+}
+
+/**
+ * Maps a linear 0..1 timeline progress to the effect's calibrated eased
+ * progress. Non-finite values clamp to 0 like the renderer; 0 and 1 are exact
+ * fixed points. `smoothstep(p) = p²(3 − 2p)`.
+ */
+export function transitionEasedProgress(kind: string, progress: number): number {
+  const p =
+    typeof progress !== "number" || !Number.isFinite(progress)
+      ? 0
+      : progress <= 0
+        ? 0
+        : progress >= 1
+          ? 1
+          : progress;
+  if (transitionEasing(kind) === "smoothstep") return p * p * (3 - 2 * p);
+  return p;
+}
+
+/**
+ * Wipe soft-edge calibration: full linear alpha ramp width as a fraction of
+ * the travel-axis slide dimension (width for l/r, height for u/d).
+ *
+ * COM pass 1 measured a 10–90% feather of 606.5 px on a 1280 px slide
+ * (47.4% of width) and a full linear ramp of ≈758 px (59.2% of width); for a
+ * linear ramp 10–90% spans 0.8 of the full width, so 0.59 × 0.8 = 47.2%.
+ */
+export const WIPE_FEATHER_FULL_WIDTH_RATIO = 0.59;
+
+/**
+ * Empirical gamma of PowerPoint's mid-fade blend space from COM pass 1
+ * (reduces linear-sRGB blend residual MAE from 19–27 to ≈10–12, though not
+ * to zero; H.264 chroma shifts also contaminate the measurement).
+ *
+ * Canvas2D compositing blends in sRGB-encoded space and cannot apply a
+ * per-pixel transfer function without offscreen buffers / getImageData, so
+ * `renderTransition2D` keeps the opaque sRGB crossfade and exposes this
+ * constant + `fadeGammaBlendChannel` for software/native/export encoders.
+ */
+export const FADE_BLEND_GAMMA = 1.6;
+
+/**
+ * Separable per-channel gamma-aware crossfade for unit (0..1) sRGB-encoded
+ * channel values. `gamma = 1` matches a linear sRGB crossfade; the default
+ * `FADE_BLEND_GAMMA` (~1.6) approximates PowerPoint's observed fade blend.
+ * Inputs/outputs are clamped to 0..1; endpoints are exact.
+ */
+export function fadeGammaBlendChannel(
+  from: number,
+  to: number,
+  progress: number,
+  gamma: number = FADE_BLEND_GAMMA,
+): number {
+  const clamp01 = (value: number): number =>
+    typeof value === "number" && Number.isFinite(value)
+      ? value <= 0
+        ? 0
+        : value >= 1
+          ? 1
+          : value
+      : 0;
+  const f = clamp01(from);
+  const t = clamp01(to);
+  const p = clamp01(progress);
+  if (p <= 0) return f;
+  if (p >= 1) return t;
+  const g =
+    typeof gamma === "number" && Number.isFinite(gamma) && gamma > 0
+      ? gamma
+      : 1;
+  if (g === 1) return (1 - p) * f + p * t;
+  return Math.pow(
+    (1 - p) * Math.pow(f, g) + p * Math.pow(t, g),
+    1 / g,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Descriptor extraction
 // ---------------------------------------------------------------------------
 
@@ -230,11 +377,28 @@ export function describeTransition(
   if (typeof transition.speed === "string" && transition.speed.trim() !== "") {
     descriptor.speed = transition.speed.trim();
   }
+  // Explicit duration (`p14:dur` parsed into SceneTransition.durationMs, or a
+  // raw `dur` attribute when callers build transitions by hand) always wins.
+  let explicitDuration: number | undefined;
   if (
     typeof transition.durationMs === "number" &&
     Number.isFinite(transition.durationMs)
   ) {
-    descriptor.durationMs = transition.durationMs;
+    explicitDuration = transition.durationMs;
+  } else {
+    const rawDur = rawAttribute(raw, "dur");
+    if (rawDur !== undefined) {
+      const parsed = Number(rawDur.trim());
+      if (Number.isFinite(parsed)) explicitDuration = parsed;
+    }
+  }
+  if (explicitDuration !== undefined) {
+    descriptor.durationMs = explicitDuration;
+  } else {
+    // Speed default calibration only fills in when no explicit duration was
+    // declared; unknown/missing speeds stay undefined for caller fallbacks.
+    const speedDurationMs = resolveTransitionSpeedDurationMs(descriptor.speed);
+    if (speedDurationMs !== undefined) descriptor.durationMs = speedDurationMs;
   }
   const direction =
     (typeof transition.direction === "string" &&
