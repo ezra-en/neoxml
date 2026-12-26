@@ -326,7 +326,7 @@ published package; they can score any deck you supply.
 |---|---|
 | Rendering | OLE, shadows/glow and other effects, pattern fills, custom geometry, some preset shapes; 3D/radar/bubble/surface charts and combo charts beyond the first chart type |
 | Playback | GUI player wiring (transport/click-step UI in app), video/audio sync in the renderer loop, actual encoder/muxer (WebCodecs/ffmpeg) |
-| Fidelity | Calibration fixes from COM pass 1 (easing, soft wipe, morph sequential schedule, transition default durations, font inheritance, checker 3D tile flip) |
+| Fidelity | Animation autoplay offset calibration, gamma fade blend in Canvas2D, `custGeom`/WMF/EMF/OLE/effects, blipFill tile/fillRect |
 | Editing | Inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping |
 | APIs | Typed CRUD domain objects, object-level slide and shape generation |
 | Formats | `.docx` and `.xlsx` object models |

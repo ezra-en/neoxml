@@ -8,7 +8,9 @@ asset or an export format, never the document model.
 > Morph, WebGL2 pack and PowerPoint COM reference tooling. Playback/media/export slice
 > merged (2026-12-27): `AnimationPlayer`, `SlideScene.media` extraction + `mediaAt` +
 > `neoxml/media-dom`, fixed-fps `planExport` + `renderExportFrame`, and COM fidelity
-> calibration pass 1. Remaining: encode/mux export, calibration fixes, player UI wiring.
+> calibration pass 1. Applied calibration fixes + static fidelity + video exporter + player/media
+> playground are merged (627 tests). Remaining: animation auto-play offset calibration,
+> gamma fade blend in Canvas2D, `custGeom`/WMF/EMF/OLE/effects.
 
 ## Pipeline
 
@@ -227,9 +229,22 @@ Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
   - **Morph:** PowerPoint sequences unmatched nodes (old-only out early, hold, new-only
     in over second half); current full-range crossfade differs. Declared 2000ms measured
     ~1.84–1.97s.
-- **Next calibration fixes:** transition default durations (`spd`), eased fade/push
-  progress, soft-gradient wipe, Morph sequential schedule, `defaultTextStyle` font,
-  checker reclassify/3D tile-flip, animation autoplay offset investigation.
+- **Calibration applied (2026-12-27, second batch):**
+  - `describeTransition` now fills speed defaults `slow=800ms / med=500ms / fast=250ms`;
+    fade/push use smoothstep; wipe uses a 59%-width soft linear-gradient mask; fade draws
+    opaque outgoing + incoming overlay; checker reclassified Tier 2 and rendered as a 3D
+    tile-flip in `neoxml/webgl2`; Morph unmatched nodes follow the measured sequential
+    schedule (exit smoothstep 0–25%, hold, enter ease-out from 49–100%).
+  - Static: `p:defaultTextStyle` now outranks master `otherStyle`; line arrowheads
+    (`a:headEnd`/`a:tailEnd`) rendered; shape `a:blipFill` renders via `imageFill` (stretch).
+    `o09-performance.pptx` mean mismatch 15.64% → **14.46%** (MAE 19.96 → 17.99; slide 7
+    23.86% → 13.19%, slide 10 23.88% → 22.51%).
+  - Harness Playfair Display Semibold font mapping fixed from 600 to embedded 400/900:
+    slide 48 mismatch 2.491% → **1.851%**.
+- **Still open for fidelity:** animation autoplay ≈+0.15s offset investigation;
+  per-pixel gamma≈1.6 fade blend in Canvas2D; `custGeom` freeform geometry; WMF/EMF
+  decoding; OLE frames; shadows/glow `effectLst`; blipFill tile/fillRect; unsupported
+  preset geometries.
 
 ## Workstreams / file ownership
 

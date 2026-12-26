@@ -230,7 +230,7 @@ The dev harness in `apps/harness` can still score any deck you supply:
 
 - **Rendering:** 3D/radar/bubble/surface charts and combos beyond the first chart, OLE, shadows/glow and other effects, pattern fills, custom geometry.
 - **Playback/export:** GUI player wiring (transport/click-step UI in app), audio/video sync inside the render loop, actual encoder/muxer (WebCodecs/ffmpeg).
-- **Fidelity:** applying COM calibration fixes (eased fade/push, soft wipe, Morph schedule, transition default durations, defaultTextStyle font inheritance, checker 3D flip).
+- **Fidelity:** animation autoplay offset calibration, gamma fade blend in Canvas2D, `custGeom`/WMF/EMF/OLE/effects, blipFill tile/fillRect.
 - **Editing:** inline text editing, element create/delete/duplicate, editing inside groups, multi-select, snapping.
 - **APIs and formats:** typed CRUD domain objects, object-level generation, DOCX/XLSX object models.
 
