@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>neoxml playground — animations & transitions</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --bg2: #111b2e;
+        --card: #142035;
+        --card2: #0f1a2c;
+        --border: #263a57;
+        --text: #f1f5f9;
+        --muted: #93a4bd;
+        --blue: #3b82f6;
+        --blue2: #60a5fa;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --red: #f87171;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body {
+        background:
+          radial-gradient(1200px 600px at 80% -10%, #1e3a63 0%, transparent 60%),
+          linear-gradient(160deg, #0b1220 0%, #0f1a2e 55%, #0a111e 100%);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      header {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+        padding: 20px 28px 12px;
+      }
+      .brand { display: flex; align-items: center; gap: 12px; }
+      .logo {
+        width: 40px; height: 40px; border-radius: 11px; background: #fff;
+        display: grid; place-items: center; color: #1d4ed8; font-weight: 900; font-size: 22px;
+        box-shadow: 0 6px 18px rgba(0,0,0,.35);
+      }
+      h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+      .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+      .deck-picker { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+      select, button, input[type="range"] { font: inherit; }
+      select {
+        background: var(--card); color: var(--text); border: 1px solid var(--border);
+        border-radius: 9px; padding: 8px 10px; outline: none;
+      }
+      select:focus { border-color: var(--blue); }
+      main { display: grid; gap: 20px; padding: 8px 28px 32px; grid-template-columns: 1fr; }
+      @media (min-width: 1150px) { main { grid-template-columns: 1fr 1fr; align-items: start; } }
+      .card {
+        background: linear-gradient(180deg, rgba(23,38,62,.92), rgba(15,26,44,.94));
+        border: 1px solid var(--border); border-radius: var(--radius);
+        padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.25);
+      }
+      .card h2 { margin: 0 0 2px; font-size: 16px; }
+      .card .hint { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+      .stage-wrap {
+        position: relative; width: 100%; border-radius: 11px; overflow: hidden;
+        background: #050b14; border: 1px solid var(--border);
+        display: flex; align-items: center; justify-content: center; min-height: 180px;
+      }
+      .stage-wrap canvas { display: block; max-width: 100%; max-height: 440px; width: auto; height: auto; }
+      .stage-wrap canvas.hidden { display: none; }
+      .overlay-msg {
+        position: absolute; inset: 0; display: grid; place-items: center; padding: 20px;
+        text-align: center; color: var(--muted); font-size: 13px; background: rgba(5,11,20,.55);
+        pointer-events: none;
+      }
+      .overlay-msg.hidden { display: none; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+      .row label { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+      .btn {
+        background: #172a45; color: var(--text); border: 1px solid #33527d;
+        border-radius: 9px; padding: 8px 13px; cursor: pointer; font-weight: 600; font-size: 13px;
+      }
+      .btn:hover { border-color: var(--blue2); background: #1a3150; }
+      .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+      .btn.primary:hover { background: #2f6fe0; }
+      input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--blue); }
+      .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; min-width: 74px; text-align: right; }
+      .meta { margin-top: 10px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+      .pill {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
+        background: #12233d; border: 1px solid #2d4a72; color: #bfdbfe; margin-right: 4px;
+      }
+      .pill.warn { color: #fde68a; border-color: #6b5420; background: #2a2213; }
+      .pill.ok { color: #a7f3d0; border-color: #1f5a48; background: #0f2a24; }
+      .status { margin-top: 8px; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+      .status strong { color: var(--text); font-weight: 600; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .slide-opts { display: flex; gap: 10px; flex-wrap: wrap; }
+      .slide-opts label { flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; min-width: 120px; }
+      .slide-opts select { width: 100%; }
+      .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 11.5px; color: #7f92ad; }
+      .legend dote { color: var(--blue2); }
+      @media (max-width: 700px) { header, main { padding-left: 14px; padding-right: 14px; } .deck-picker { margin-left: 0; width: 100%; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <div class="logo">N</div>
+        <div>
+          <h1>neoxml playground</h1>
+          <div class="sub">Animations, transitions, morph &amp; GPU shader pack — live in your browser</div>
+        </div>
+      </div>
+      <div class="deck-picker">
+        <label for="deck-select">Deck</label>
+        <select id="deck-select"></select>
+      </div>
+    </header>
+    <main>
+      <section class="card" id="anim-card">
+        <h2>Animations</h2>
+        <div class="hint">Deterministic <code>sampleSlideAt(scene, timeMs)</code> rendered through Canvas2D.</div>
+        <div class="slide-opts">
+          <label>Slide <select id="anim-slide"></select></label>
+          <label>Speed <select id="anim-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+        </div>
+        <div class="stage-wrap" style="margin-top:10px">
+          <canvas id="anim-canvas"></canvas>
+          <div id="anim-msg" class="overlay-msg">Loading deck…</div>
+        </div>
+        <div class="row">
+          <button id="anim-play" class="btn primary" disabled>Play</button>
+          <button id="anim-restart" class="btn" disabled>Restart</button>
+          <input id="anim-scrub" type="range" min="0" max="1000" value="0" step="1" disabled />
+          <span id="anim-time" class="time">0.00 / 0.00s</span>
+        </div>
+        <div id="anim-meta" class="meta"></div>
+      </section>
+
+      <section class="card" id="trans-card">
+        <h2>Transitions &amp; Morph</h2>
+        <div class="hint">Slide-to-slide transition compositor — Canvas2D Tier 0, WebGL2 3D/shader, and vector Morph.</div>
+        <div class="slide-opts">
+          <label>From <select id="tr-from"></select></label>
+          <label>To <select id="tr-to"></select></label>
+        </div>
+        <div class="row">
+          <label>Effect <select id="tr-effect"></select></label>
+          <label>Engine
+            <select id="tr-engine">
+              <option value="auto" selected>Auto</option>
+              <option value="canvas2d">Canvas2D</option>
+              <option value="webgl2">WebGL2</option>
+            </select>
+          </label>
+          <label>Dir
+            <select id="tr-dir">
+              <option value="l" selected>left</option>
+              <option value="r">right</option>
+              <option value="u">up</option>
+              <option value="d">down</option>
+            </select>
+          </label>
+        </div>
+        <div class="stage-wrap" style="margin-top:10px">
+          <canvas id="tr-canvas2d"></canvas>
+          <canvas id="tr-canvasgl" class="hidden"></canvas>
+          <div id="tr-msg" class="overlay-msg">Loading deck…</div>
+        </div>
+        <div class="row">
+          <button id="tr-play" class="btn primary" disabled>Pause</button>
+          <button id="tr-restart" class="btn" disabled>Restart</button>
+          <input id="tr-scrub" type="range" min="0" max="1000" value="0" step="1" disabled />
+          <span id="tr-time" class="time">0.00 / 1.60s</span>
+        </div>
+        <div id="tr-status" class="status"></div>
+        <div class="legend">
+          <span><dote>●</dote> Tier 0: Canvas2D exact</span>
+          <span>WebGL2: cube, flip, doors, window, gallery, rotate, orbit, ripple, vortex + fade/push/wipe</span>
+          <span>Morph: vector matching</span>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./playground.ts"></script>
+  </body>
+</html>
