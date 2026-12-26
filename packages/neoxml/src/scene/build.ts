@@ -22,6 +22,7 @@ import {
 import { layoutText } from "../layout/text.ts";
 import { parseSlideTimeline } from "../animation/parse.ts";
 import type { SlideTimeline } from "../animation/types.ts";
+import { extractMediaFromSlideParts } from "../media/media.ts";
 import { parseChartXml } from "./chart.ts";
 import type {
   GradientStop,
@@ -4073,6 +4074,14 @@ export class SceneBuilder {
     if (timing) scene.timing = timing;
     if (timeline) scene.timeline = timeline;
     if (actions.length > 0) scene.actions = actions;
+    const mediaCues = await extractMediaFromSlideParts(
+      root,
+      part,
+      relsById,
+      this.pkg,
+      localWarn,
+    );
+    if (mediaCues.length > 0) scene.media = mediaCues;
     return scene;
   }
 }
