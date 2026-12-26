@@ -11,6 +11,7 @@ export * from "./scene/types.ts";
 export * from "./animation/types.ts";
 export * from "./animation/easing.ts";
 export * from "./animation/parse.ts";
+export * from "./animation/player.ts";
 export * from "./animation/sample.ts";
 export * from "./transition/types.ts";
 export * from "./transition/morph.ts";
