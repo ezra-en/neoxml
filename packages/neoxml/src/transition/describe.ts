@@ -185,29 +185,31 @@ export function classifyTransition(kind: string): TransitionTier {
  * Default transition durations for OOXML `p:transition/@spd` values when no
  * explicit `p14:dur` / `durationMs` is present.
  *
- * Calibrated from the PowerPoint COM reference capture (see
- * benchmarks/com-fidelity/REPORT.md §3):
- * - `slow`: wipe measured 806 ms linear (and 0.93 s incl. tails); push
- *   smoothstep fit 895 ms; checker 0.8–0.93 s. Rounded to 800 ms.
- * - `med`: not measured without an explicit `p14:dur` in the pass-1 fixture
- *   (its fade declared both `spd="med"` and `p14:dur="700"`, observed
- *   0.70–0.80 s). Chosen as 500 ms — the historical OOXML "medium" preset
- *   relative to the calibrated slow ~0.8 s (0.625×), pending a dedicated
- *   no-`p14:dur` capture.
- * - `fast`: not present in the fixture; chosen as 250 ms (half of medium),
- *   the usual slow:med:fast geometric progression.
+ * Calibrated from PowerPoint 16 COM `SlideShowTransition.Duration` in pass 3
+ * (benchmarks/com-fidelity/REPORT-pass3.md §3): transitions without `p14:dur`
+ * report exactly 1.0 s for `slow`, 0.75 s for `med`, and 0.5 s for `fast`
+ * (verified on temporary decks with the effect element unchanged). The pass-1
+ * estimates (800/500/250 ms) came from fitting active-progress windows, which
+ * underestimate the full transition duration; observed motion windows for
+ * `slow` (wipe 0.933 s, checker 0.933 s, push smoothstep fit 895 ms) are
+ * consistent with the 1.0 s schedule once tails/sampling are included.
  *
  * Explicit finite `durationMs` always wins (including 0 / negative values,
  * which suppress the transition downstream); unknown or missing speeds leave
  * `durationMs` unset so callers (e.g. the export planner) can apply their own
  * fallback.
+ *
+ * Parser note: PowerPoint only honors `p14:dur` when the attribute is in the
+ * official p14 namespace (`http://schemas.microsoft.com/office/powerpoint/2010/main`);
+ * a wrong-namespace `dur` (as in the vendored animation.pptx fixture, which
+ * uses `.../2007/7/12/main`) is ignored and PowerPoint falls back to `spd`.
  */
 export const TRANSITION_SPEED_DURATIONS: Readonly<
   Record<"slow" | "med" | "fast", number>
 > = Object.freeze({
-  slow: 800,
-  med: 500,
-  fast: 250,
+  slow: 1000,
+  med: 750,
+  fast: 500,
 });
 
 /**
@@ -276,13 +278,16 @@ export const WIPE_FEATHER_FULL_WIDTH_RATIO = 0.59;
 
 /**
  * Empirical gamma of PowerPoint's mid-fade blend space from COM pass 1
- * (reduces linear-sRGB blend residual MAE from 19–27 to ≈10–12, though not
- * to zero; H.264 chroma shifts also contaminate the measurement).
+ * (predicted to reduce linear-sRGB blend residual MAE from 19–27 to ≈10–12,
+ * though not to zero; H.264 chroma shifts also contaminate the measurement).
  *
- * Canvas2D compositing blends in sRGB-encoded space and cannot apply a
- * per-pixel transfer function without offscreen buffers / getImageData, so
- * `renderTransition2D` keeps the opaque sRGB crossfade and exposes this
- * constant + `fadeGammaBlendChannel` for software/native/export encoders.
+ * Canvas2D applies this transfer per pixel in `drawFade` whenever offscreen
+ * 2D surfaces / `getImageData` are available (browser canvas or
+ * OffscreenCanvas), using `fadeGammaBlendChannel`-equivalent channel math. On
+ * minimal/mock contexts or when readback fails it falls back to the opaque
+ * linear sRGB crossfade. Pass 3 measured fade mid-frame mismatch dropping from
+ * 49.6/55.9/45.2% to 48.3/3.1/1.5% and MAE 27.2/28.3/24.4 to 18.5/19.0/18.0
+ * (benchmarks/com-fidelity/REPORT-pass3.md §2).
  */
 export const FADE_BLEND_GAMMA = 1.6;
 
@@ -379,6 +384,8 @@ export function describeTransition(
   }
   // Explicit duration (`p14:dur` parsed into SceneTransition.durationMs, or a
   // raw `dur` attribute when callers build transitions by hand) always wins.
+  // Slide XML parsing must only populate durationMs from the official p14
+  // namespace; PowerPoint ignores `dur` in other namespaces (pass 3 finding).
   let explicitDuration: number | undefined;
   if (
     typeof transition.durationMs === "number" &&

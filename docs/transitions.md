@@ -9,8 +9,11 @@ asset or an export format, never the document model.
 > merged (2026-12-27): `AnimationPlayer`, `SlideScene.media` extraction + `mediaAt` +
 > `neoxml/media-dom`, fixed-fps `planExport` + `renderExportFrame`, and COM fidelity
 > calibration pass 1. Applied calibration fixes + static fidelity + video exporter + player/media
-> playground are merged (627 tests). Remaining: animation auto-play offset calibration,
-> gamma fade blend in Canvas2D, `custGeom`/WMF/EMF/OLE/effects.
+> playground are merged (627 tests). Pass 3 (2026-12-28): gamma-aware Canvas2D fade
+> (`drawFade` offscreen pixel blend), COM-calibrated speed defaults 1000/750/500 ms, and
+> checker `p14:dur` namespace root cause (parser fix pending in `scene/build.ts`).
+> Remaining: namespace-aware `p14:dur` parsing, animation auto-play offset calibration,
+> WebGL2 checker COM comparison, `custGeom`/WMF/EMF/OLE/effects.
 
 ## Pipeline
 
@@ -107,6 +110,12 @@ interface TransitionRequest {
   `renderTransition2D(ctx, request, options?): TransitionRenderResult`.
   Implements Tier 0 effects with Canvas2D clip/mask/alpha/composite; handles resizing and
   DPR via manual clips; falls back to `fade` for Tier > 0 (or crossfade if unknown).
+  `drawFade` blends mid-frames per pixel through `FADE_BLEND_GAMMA` (~1.6) using a
+  reused offscreen scratch pair (`OffscreenCanvas` or DOM canvas) and the exported
+  `blendFadeRgba` helper (256x256 lookup table, source-over alpha with alpha-weighted
+  gamma mix). Caller transform/clip/`globalAlpha` are preserved and endpoints stay
+  direct frame draws. Minimal/mock contexts, non-`source-over` composite modes and
+  readback failures (tainted canvases) fall back to the linear sRGB opaque crossfade.
 - **Morph** `src/transition/morph.ts`:
   `sampleMorphScene(fromScene, toScene, transition | option, progress): MorphResult`.
   Matches nodes by shape id → name → text/geometry heuristics; interpolates transform
@@ -230,7 +239,8 @@ Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
     in over second half); current full-range crossfade differs. Declared 2000ms measured
     ~1.84–1.97s.
 - **Calibration applied (2026-12-27, second batch):**
-  - `describeTransition` now fills speed defaults `slow=800ms / med=500ms / fast=250ms`;
+  - `describeTransition` now fills speed defaults (pass 2: 800/500/250 ms; recalibrated
+    in pass 3 to COM-exact `slow=1000ms / med=750ms / fast=500ms`);
     fade/push use smoothstep; wipe uses a 59%-width soft linear-gradient mask; fade draws
     opaque outgoing + incoming overlay; checker reclassified Tier 2 and rendered as a 3D
     tile-flip in `neoxml/webgl2`; Morph unmatched nodes follow the measured sequential
@@ -248,11 +258,26 @@ Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
   unchanged at 1.3-2.3% mismatch / MAE 7.5-10.1; soft wipe MAE 29-30 -> **14-19**
   (synthetic ramp model 7-11); `o09-performance.pptx` 15.64% -> **14.46%**.
   The COM analyzer now inverts our smoothstep easing for `pFit` comparisons (`pRawFit`).
-- **Still open for fidelity:** animation autoplay +0.15s offset investigation;
-  per-pixel gamma~1.6 fade blend in Canvas2D; push slow default (800ms) vs measured
-  ~895ms; checker `p14:dur=2799` vs observed ~0.93s; WebGL2 checker COM frame comparison;
-  `custGeom` freeform geometry; WMF/EMF decoding; OLE frames; shadows/glow `effectLst`;
-  blipFill tile/fillRect; unsupported preset geometries.
+- **Pass 3 verification (2026-12-28):** see [`REPORT-pass3.md`](../benchmarks/com-fidelity/REPORT-pass3.md).
+  Canvas2D `drawFade` now applies the ~1.6 gamma blend per pixel when offscreen surfaces
+  are available: fade 2->3 mismatch at pFit 0.252/0.522/0.772 dropped from
+  49.6/55.9/45.2% to **48.33/3.05/1.51%** and MAE 27.2/28.3/24.4 to
+  **18.5/19.0/18.0** (alpha probe still min alpha 255 / luma ratio 1.00; morph, push and
+  wipe unchanged). `TRANSITION_SPEED_DURATIONS` recalibrated to COM
+  `SlideShowTransition.Duration` exact defaults **slow 1000 / med 750 / fast 500 ms**
+  (pass-2 800/500/250 came from active-progress fits). Checker duration mystery solved:
+  the vendored `animation.pptx` binds `p14:dur="2799"` to the wrong namespace
+  (`.../2007/7/12/main`), which PowerPoint ignores in favor of `spd="slow"` (1.0 s,
+  observed ~0.93 s). Re-binding to the official `http://schemas.microsoft.com/office/powerpoint/2010/main`
+  makes PowerPoint report Duration 2.799 s and lengthens `CreateVideo` output by 1.78 s,
+  confirming Checker honors valid `p14:dur`; do not special-case checker in
+  `describeTransition`.
+- **Still open for fidelity:** namespace-aware `p14:dur` parsing in
+  `packages/neoxml/src/scene/build.ts` (`attrNS(el, "dur")` currently accepts any
+  namespace prefix, so `animation.pptx` still yields 2799 ms while PowerPoint uses 1.0 s);
+  animation autoplay +0.15s offset investigation; WebGL2 checker COM frame comparison;
+  fade early-sample residual/pFit; `custGeom` freeform geometry; WMF/EMF decoding; OLE
+  frames; shadows/glow `effectLst`; blipFill tile/fillRect; unsupported preset geometries.
 
 ## Workstreams / file ownership
 

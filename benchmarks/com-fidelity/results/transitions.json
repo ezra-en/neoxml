@@ -3,8 +3,8 @@
   "label": "neoxml transitions.pptx (5 slides, 16:9: morph/fade/push/wipe)",
   "deck": "packages/neoxml/test/fixtures/transitions.pptx",
   "deckSha256": "190e1458597de6dca20b22d4a2685cd186626c9e99d50ab27346337c0c5d4c35",
-  "capturedAt": "2026-12-26T20:20:32.730Z",
-  "analyzedAt": "2026-12-26T20:22:31.156Z",
+  "capturedAt": "2026-12-28T03:36:25.598Z",
+  "analyzedAt": "2026-12-28T03:38:13.158Z",
   "powerpoint": {
     "version": "16.0",
     "build": "20326"
@@ -787,22 +787,22 @@
         "fadeCompositingProbe": [
           {
             "p": 0.25,
-            "meanLumaAlphaTrue": 157.68,
-            "meanLumaAlphaFalse": 157.68,
+            "meanLumaAlphaTrue": 168.03,
+            "meanLumaAlphaFalse": 168.03,
             "lumaRatio": 1,
             "minAlphaChannel": 255
           },
           {
             "p": 0.5,
-            "meanLumaAlphaTrue": 158.77,
-            "meanLumaAlphaFalse": 158.77,
+            "meanLumaAlphaTrue": 174.25,
+            "meanLumaAlphaFalse": 174.25,
             "lumaRatio": 1,
             "minAlphaChannel": 255
           },
           {
             "p": 0.75,
-            "meanLumaAlphaTrue": 159.91,
-            "meanLumaAlphaFalse": 159.91,
+            "meanLumaAlphaTrue": 169.35,
+            "meanLumaAlphaFalse": 169.35,
             "lumaRatio": 1,
             "minAlphaChannel": 255
           }
@@ -815,24 +815,24 @@
           "pFit": 0.2519,
           "pRawFit": 0.3278,
           "pTime": 0.3357,
-          "mismatchRatio": 0.4961566840277778,
-          "structuralRatio": 0.4961252170138889,
-          "mae": 27.234903428819443,
-          "rmse": 28.523921941104085,
-          "maeAtTimeProgress": 27.553,
-          "mismatchAtTimeProgress": 0.50044,
+          "mismatchRatio": 0.4833170572916667,
+          "structuralRatio": 0.48329644097222224,
+          "mae": 18.49646086516204,
+          "rmse": 21.798655028206973,
+          "maeAtTimeProgress": 18.029,
+          "mismatchAtTimeProgress": 0.46231,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.49616,
-            "mae": 27.235
+            "mismatchRatio": 0.48332,
+            "mae": 18.496
           },
           "flattenBlack": {
-            "mismatchRatio": 0.49616,
-            "mae": 27.235
+            "mismatchRatio": 0.48332,
+            "mae": 18.496
           }
         },
         {
@@ -841,24 +841,24 @@
           "pFit": 0.522,
           "pRawFit": 0.5147,
           "pTime": 0.5111,
-          "mismatchRatio": 0.5589995659722222,
-          "structuralRatio": 0.55896484375,
-          "mae": 28.24645652488426,
-          "rmse": 29.050304932172384,
-          "maeAtTimeProgress": 27.763,
-          "mismatchAtTimeProgress": 0.50931,
+          "mismatchRatio": 0.030545789930555556,
+          "structuralRatio": 0.030531684027777777,
+          "mae": 18.961718388310185,
+          "rmse": 21.442144420836378,
+          "maeAtTimeProgress": 19.278,
+          "mismatchAtTimeProgress": 0.43372,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.559,
-            "mae": 28.246
+            "mismatchRatio": 0.03055,
+            "mae": 18.962
           },
           "flattenBlack": {
-            "mismatchRatio": 0.559,
-            "mae": 28.246
+            "mismatchRatio": 0.03055,
+            "mae": 18.962
           }
         },
         {
@@ -867,24 +867,24 @@
           "pFit": 0.772,
           "pRawFit": 0.6906,
           "pTime": 0.6865,
-          "mismatchRatio": 0.45167100694444445,
-          "structuralRatio": 0.4516330295138889,
-          "mae": 24.41996310763889,
-          "rmse": 24.901481315403483,
-          "maeAtTimeProgress": 24.417,
-          "mismatchAtTimeProgress": 0.45164,
+          "mismatchRatio": 0.015064019097222223,
+          "structuralRatio": 0.014983723958333334,
+          "mae": 17.972625144675927,
+          "rmse": 18.869040998117985,
+          "maeAtTimeProgress": 17.969,
+          "mismatchAtTimeProgress": 0.01625,
           "ourInfo": {
             "exact": true,
             "usedKind": "fade",
             "warning": null
           },
           "flattenWhite": {
-            "mismatchRatio": 0.45167,
-            "mae": 24.42
+            "mismatchRatio": 0.01506,
+            "mae": 17.973
           },
           "flattenBlack": {
-            "mismatchRatio": 0.45167,
-            "mae": 24.42
+            "mismatchRatio": 0.01506,
+            "mae": 17.973
           }
         }
       ],
@@ -1237,7 +1237,7 @@
       "declared": {
         "kind": "push",
         "speed": "slow",
-        "durationMs": 800,
+        "durationMs": 1000,
         "direction": "u",
         "raw": {
           "dir": "u"
@@ -1726,7 +1726,7 @@
       "declared": {
         "kind": "wipe",
         "speed": "slow",
-        "durationMs": 800
+        "durationMs": 1000
       },
       "observed": {
         "windowStartK": 359,

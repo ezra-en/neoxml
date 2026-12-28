@@ -3,6 +3,7 @@ import type { Ctx2D } from "../src/render/canvas2d.ts";
 import {
   CANVAS2D_SUPPORTED_KINDS,
   CANVAS2D_TRANSITION_CAPABILITIES,
+  blendFadeRgba,
   drawFrame,
   renderTransition2D,
 } from "../src/render/canvas2d-transition.ts";
@@ -558,21 +559,23 @@ describe("describeTransition", () => {
   });
 
   test("speed defaults populate durationMs when no explicit p14:dur", () => {
+    // com-fidelity pass 3: PowerPoint COM SlideShowTransition.Duration
+    // reports exact defaults slow=1.0s, med=0.75s, fast=0.5s.
     expect(TRANSITION_SPEED_DURATIONS).toEqual({
-      slow: 800,
-      med: 500,
-      fast: 250,
+      slow: 1000,
+      med: 750,
+      fast: 500,
     });
     expect(describeTransition({ type: "push", speed: "slow" })).toEqual({
       kind: "push",
       tier: 0,
       speed: "slow",
-      durationMs: 800,
+      durationMs: 1000,
     });
-    expect(describeTransition({ type: "fade", speed: "slow" })?.durationMs).toBe(800);
-    expect(describeTransition({ type: "fade", speed: "MED" })?.durationMs).toBe(500);
-    expect(describeTransition({ type: "fade", speed: "medium" })?.durationMs).toBe(500);
-    expect(describeTransition({ type: "fade", speed: " Fast " })?.durationMs).toBe(250);
+    expect(describeTransition({ type: "fade", speed: "slow" })?.durationMs).toBe(1000);
+    expect(describeTransition({ type: "fade", speed: "MED" })?.durationMs).toBe(750);
+    expect(describeTransition({ type: "fade", speed: "medium" })?.durationMs).toBe(750);
+    expect(describeTransition({ type: "fade", speed: " Fast " })?.durationMs).toBe(500);
 
     // Explicit p14:dur / durationMs wins over speed, including 0.
     expect(
@@ -612,11 +615,11 @@ describe("describeTransition", () => {
         kind: "fade",
         tier: 0,
         speed: "fast",
-        durationMs: 250,
+        durationMs: 500,
       });
-    expect(resolveTransitionSpeedDurationMs("slow")).toBe(800);
-    expect(resolveTransitionSpeedDurationMs("medium")).toBe(500);
-    expect(resolveTransitionSpeedDurationMs("fast")).toBe(250);
+    expect(resolveTransitionSpeedDurationMs("slow")).toBe(1000);
+    expect(resolveTransitionSpeedDurationMs("medium")).toBe(750);
+    expect(resolveTransitionSpeedDurationMs("fast")).toBe(500);
     expect(resolveTransitionSpeedDurationMs("turbo")).toBeUndefined();
     expect(resolveTransitionSpeedDurationMs(undefined)).toBeUndefined();
   });
@@ -1750,5 +1753,312 @@ describe("state isolation", () => {
     );
     expect(r.result.exact).toBe(false);
     expectClean(ctx, 0.8, "screen");
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Gamma-aware fade pixel blending (COM pass 3)
+// ---------------------------------------------------------------------------
+
+describe("gamma fade pixel blending", () => {
+  function solid(rgba: [number, number, number, number], pixels: number): Uint8ClampedArray {
+    const out = new Uint8ClampedArray(pixels * 4);
+    for (let i = 0; i < pixels; i++) {
+      out[i * 4] = rgba[0];
+      out[i * 4 + 1] = rgba[1];
+      out[i * 4 + 2] = rgba[2];
+      out[i * 4 + 3] = rgba[3];
+    }
+    return out;
+  }
+
+  test("opaque pixels match fadeGammaBlendChannel at gamma 1.6 and gamma 1", () => {
+    const samples: Array<[number[], number[]]> = [
+      [[0, 0, 0, 255], [255, 255, 255, 255]],
+      [[255, 0, 128, 255], [0, 255, 64, 255]],
+      [[12, 34, 56, 255], [210, 180, 150, 255]],
+    ];
+    for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+      for (const gamma of [FADE_BLEND_GAMMA, 1]) {
+        const from = new Uint8ClampedArray(samples.flatMap(([f]) => f));
+        const to = new Uint8ClampedArray(samples.flatMap(([, t]) => t));
+        const out = new Uint8ClampedArray(from.length);
+        blendFadeRgba(from, to, out, progress, gamma);
+        for (let i = 0; i < samples.length; i++) {
+          for (let c = 0; c < 3; c++) {
+            const expected = Math.round(
+              fadeGammaBlendChannel(
+                samples[i]![0]![c]! / 255,
+                samples[i]![1]![c]! / 255,
+                progress,
+                gamma,
+              ) * 255,
+            );
+            expect(out[i * 4 + c]).toBe(expected);
+          }
+          expect(out[i * 4 + 3]).toBe(255);
+        }
+      }
+    }
+  });
+
+  test("gamma 1.6 differs from linear sRGB mid-fade", () => {
+    const from = solid([0, 0, 0, 255], 1);
+    const to = solid([255, 255, 255, 255], 1);
+    const gammaOut = new Uint8ClampedArray(4);
+    const linearOut = new Uint8ClampedArray(4);
+    blendFadeRgba(from, to, gammaOut, 0.5, FADE_BLEND_GAMMA);
+    blendFadeRgba(from, to, linearOut, 0.5, 1);
+    expect(linearOut[0]).toBe(128);
+    expect(gammaOut[0]).toBe(
+      Math.round(fadeGammaBlendChannel(0, 1, 0.5, FADE_BLEND_GAMMA) * 255),
+    );
+    expect(gammaOut[0]!).toBeGreaterThan(140);
+    expect(gammaOut[0]!).toBeLessThan(190);
+    expect(gammaOut[3]).toBe(255);
+  });
+
+  test("semi-transparent pixels use source-over alpha and alpha-weighted gamma", () => {
+    const from = solid([255, 255, 255, 255], 1);
+    const to = solid([255, 0, 0, 128], 1);
+    const out = new Uint8ClampedArray(4);
+    blendFadeRgba(from, to, out, 0.5, FADE_BLEND_GAMMA);
+    const srcA = 0.5 * (128 / 255);
+    const outA = srcA + 1 * (1 - srcA);
+    const weight = srcA / outA;
+    expect(out[0]).toBe(255);
+    expect(out[1]).toBe(
+      Math.round(fadeGammaBlendChannel(1, 0, weight, FADE_BLEND_GAMMA) * 255),
+    );
+    expect(out[2]).toBe(out[1] ?? 0);
+    expect(out[3]).toBe(Math.round(outA * 255));
+
+    // Transparent outgoing frame -> straight incoming color over its alpha.
+    const transparent = solid([0, 0, 0, 0], 1);
+    const semiTo = solid([200, 100, 50, 128], 1);
+    const overEmpty = new Uint8ClampedArray(4);
+    blendFadeRgba(transparent, semiTo, overEmpty, 0.5, FADE_BLEND_GAMMA);
+    expect(Array.from(overEmpty)).toEqual([200, 100, 50, 64]);
+
+    // Both transparent -> fully transparent.
+    const empty = new Uint8ClampedArray(4);
+    blendFadeRgba(transparent, transparent, empty, 0.5, FADE_BLEND_GAMMA);
+    expect(Array.from(empty)).toEqual([0, 0, 0, 0]);
+  });
+
+  test("output buffer may alias the from buffer; endpoints are exact", () => {
+    const from = solid([10, 20, 30, 255], 1);
+    const to = solid([240, 230, 220, 255], 1);
+    const alias = new Uint8ClampedArray(from);
+    blendFadeRgba(alias, to, alias, 0.5, FADE_BLEND_GAMMA);
+    const expected = new Uint8ClampedArray(4);
+    blendFadeRgba(from, to, expected, 0.5, FADE_BLEND_GAMMA);
+    expect(Array.from(alias)).toEqual(Array.from(expected));
+
+    const atStart = new Uint8ClampedArray(4);
+    blendFadeRgba(from, to, atStart, 0, FADE_BLEND_GAMMA);
+    expect(Array.from(atStart)).toEqual([10, 20, 30, 255]);
+    const atEnd = new Uint8ClampedArray(4);
+    blendFadeRgba(from, to, atEnd, 1, FADE_BLEND_GAMMA);
+    expect(Array.from(atEnd)).toEqual([240, 230, 220, 255]);
+  });
+
+  class MockOffscreenCtx {
+    canvas: MockOffscreenCanvas;
+    globalAlpha = 1;
+    globalCompositeOperation = "source-over";
+    constructor(canvas: MockOffscreenCanvas) {
+      this.canvas = canvas;
+    }
+    save(): void {}
+    restore(): void {}
+    setTransform(): void {}
+    clearRect(): void {
+      this.canvas.pixels.fill(0);
+    }
+    drawImage(image: unknown): void {
+      const source = image as { __rgba?: [number, number, number, number] };
+      if (!source || !Array.isArray(source.__rgba)) return;
+      this.fill(
+        source.__rgba[0],
+        source.__rgba[1],
+        source.__rgba[2],
+        source.__rgba[3],
+      );
+    }
+    fill(r: number, g: number, b: number, a: number): void {
+      const p = this.canvas.pixels;
+      for (let i = 0; i < p.length; i += 4) {
+        p[i] = r;
+        p[i + 1] = g;
+        p[i + 2] = b;
+        p[i + 3] = a;
+      }
+    }
+    getImageData(): { data: Uint8ClampedArray; width: number; height: number } {
+      return {
+        data: new Uint8ClampedArray(this.canvas.pixels),
+        width: this.canvas.width,
+        height: this.canvas.height,
+      };
+    }
+    putImageData(image: { data: Uint8ClampedArray }): void {
+      this.canvas.pixels.set(image.data);
+    }
+  }
+
+  class MockOffscreenCanvas {
+    width: number;
+    height: number;
+    pixels: Uint8ClampedArray;
+    ctx: MockOffscreenCtx;
+    constructor(width: number, height: number) {
+      this.width = width;
+      this.height = height;
+      this.pixels = new Uint8ClampedArray(width * height * 4);
+      this.ctx = new MockOffscreenCtx(this);
+    }
+    getContext(kind: string): MockOffscreenCtx | null {
+      return kind === "2d" ? this.ctx : null;
+    }
+  }
+
+  function withMockOffscreen(fn: () => void): void {
+    const g = globalThis as unknown as { OffscreenCanvas?: unknown };
+    const previous = g.OffscreenCanvas;
+    g.OffscreenCanvas = MockOffscreenCanvas;
+    try {
+      fn();
+    } finally {
+      if (previous === undefined) delete g.OffscreenCanvas;
+      else g.OffscreenCanvas = previous;
+    }
+  }
+
+  test("renderTransition2D uses gamma pixel blend path when offscreen surfaces exist", () => {
+    withMockOffscreen(() => {
+      const W2 = 4;
+      const H2 = 3;
+      const fromImage = { __rgba: [0, 0, 0, 255] } as unknown as CanvasImageSource;
+      const toImage = { __rgba: [255, 255, 255, 255] } as unknown as CanvasImageSource;
+      const ctx = new MockCtx();
+      ctx.globalAlpha = 0.8;
+      const req = makeRequest("fade", 0.5, {
+        width: W2,
+        height: H2,
+        from: { width: W2, height: H2, image: fromImage },
+        to: { width: W2, height: H2, image: toImage },
+      });
+      const r = run(req, undefined, ctx);
+      expect(r.result).toEqual({ exact: true, usedKind: "fade" });
+      const draws = callsOf(ctx, "drawImage");
+      expect(draws.length).toBe(1);
+      const blit = draws[0]!;
+      expect(blit.args.slice(1)).toEqual([0, 0, W2, H2]);
+      expectClose(blit.alpha, 0.8);
+      expectClean(ctx, 0.8);
+      const blended = blit.args[0] as unknown as MockOffscreenCanvas;
+      const expected = Math.round(
+        fadeGammaBlendChannel(0, 1, 0.5, FADE_BLEND_GAMMA) * 255,
+      );
+      // Opaque gamma blend, not linear 128.
+      expect(blended.pixels[0]).toBe(expected);
+      expect(blended.pixels[1]).toBe(expected);
+      expect(blended.pixels[2]).toBe(expected);
+      expect(blended.pixels[3]).toBe(255);
+      expect(expected).not.toBe(128);
+
+      // Endpoints stay direct frame draws (no offscreen blend).
+      const startCtx = new MockCtx();
+      run(
+        makeRequest("fade", 0, {
+          width: W2,
+          height: H2,
+          from: { width: W2, height: H2, image: fromImage },
+          to: { width: W2, height: H2, image: toImage },
+        }),
+        undefined,
+        startCtx,
+      );
+      expect(images(startCtx)).toEqual([fromImage]);
+      const endCtx = new MockCtx();
+      run(
+        makeRequest("fade", 1, {
+          width: W2,
+          height: H2,
+          from: { width: W2, height: H2, image: fromImage },
+          to: { width: W2, height: H2, image: toImage },
+        }),
+        undefined,
+        endCtx,
+      );
+      expect(images(endCtx)).toEqual([toImage]);
+    });
+  });
+
+  test("pixel blend path renders draw(ctx) frame sources like image sources", () => {
+    withMockOffscreen(() => {
+      const W2 = 4;
+      const H2 = 3;
+      const from: TransitionFrameSource = {
+        width: W2,
+        height: H2,
+        draw: (c) => (c as unknown as MockOffscreenCtx).fill(0, 0, 0, 255),
+      };
+      const to: TransitionFrameSource = {
+        width: W2,
+        height: H2,
+        draw: (c) => (c as unknown as MockOffscreenCtx).fill(255, 255, 255, 255),
+      };
+      const ctx = new MockCtx();
+      const r = run(
+        makeRequest("fade", 0.5, { width: W2, height: H2, from, to }),
+        undefined,
+        ctx,
+      );
+      expect(r.result).toEqual({ exact: true, usedKind: "fade" });
+      const draws = callsOf(ctx, "drawImage");
+      expect(draws.length).toBe(1);
+      const blended = draws[0]!.args[0] as unknown as MockOffscreenCanvas;
+      const expected = Math.round(
+        fadeGammaBlendChannel(0, 1, 0.5, FADE_BLEND_GAMMA) * 255,
+      );
+      expect(blended.pixels[0]).toBe(expected);
+      expectClean(ctx);
+    });
+  });
+
+  test("non-source-over composite and readback failures fall back to linear fade", () => {
+    withMockOffscreen(() => {
+      const W2 = 4;
+      const H2 = 3;
+      const fromImage = { __rgba: [0, 0, 0, 255] } as unknown as CanvasImageSource;
+      const toImage = { __rgba: [255, 255, 255, 255] } as unknown as CanvasImageSource;
+      const from = { width: W2, height: H2, image: fromImage };
+      const to = { width: W2, height: H2, image: toImage };
+
+      const ctx = new MockCtx();
+      ctx.globalCompositeOperation = "multiply";
+      run(makeRequest("fade", 0.5, { width: W2, height: H2, from, to }), undefined, ctx);
+      expect(images(ctx)).toEqual([fromImage, toImage]);
+      expect(callsOf(ctx, "drawImage").map((c) => c.alpha)).toEqual([1, 0.5]);
+      expectClean(ctx, 1, "multiply");
+
+      // Tainted canvas / getImageData throwing falls back to linear draws.
+      const ctx2 = new MockCtx();
+      const originalGet = MockOffscreenCtx.prototype.getImageData;
+      MockOffscreenCtx.prototype.getImageData = function () {
+        throw new Error("SecurityError: tainted");
+      };
+      try {
+        run(makeRequest("fade", 0.5, { width: W2, height: H2, from, to }), undefined, ctx2);
+      } finally {
+        MockOffscreenCtx.prototype.getImageData = originalGet;
+      }
+      expect(images(ctx2)).toEqual([fromImage, toImage]);
+      expect(callsOf(ctx2, "drawImage").map((c) => c.alpha)).toEqual([1, 0.5]);
+      expectClean(ctx2);
+    });
   });
 });

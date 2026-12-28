@@ -28,10 +28,11 @@
  * - `wipe` is a soft translating linear-gradient band (full ramp width
  *   ≈59% of the travel axis) composited with `destination-in` /
  *   `destination-over` inside a clip; endpoints remain exact frame swaps.
- * - Fade still blends in sRGB-encoded space (Canvas2D has no per-pixel gamma
- *   transfer without offscreen buffers); the measured ≈1.6 gamma finding is
- *   exposed as `FADE_BLEND_GAMMA` / `fadeGammaBlendChannel` for software and
- *   native pipelines.
+ * - Fade blends per pixel through the calibrated ≈1.6 gamma transfer
+ *   (`FADE_BLEND_GAMMA` / `fadeGammaBlendChannel`) whenever the context can
+ *   provide offscreen 2D surfaces (DOM canvas or OffscreenCanvas). Software /
+ *   mock contexts without offscreen support fall back to the linear sRGB
+ *   crossfade. Endpoints stay exact frame draws.
  * - `randombar` and `dissolve` use deterministic pseudo-random thresholds
  *   (fixed seeds) rather than PowerPoint's proprietary ordering.
  * - `blinds` opens every slat simultaneously; `wheel` grows all spokes at
@@ -44,8 +45,10 @@
  */
 
 import {
+  FADE_BLEND_GAMMA,
   WIPE_FEATHER_FULL_WIDTH_RATIO,
   classifyTransition,
+  fadeGammaBlendChannel,
   normalizeTransitionKind,
   rawAttribute,
   transitionEasedProgress,
@@ -366,14 +369,325 @@ function addRect(
 // Fade / cut
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Gamma-aware fade pixel blending (COM pass 3)
+// ---------------------------------------------------------------------------
+
+interface PixelSurface {
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+}
+
+interface PixelSurfacePair {
+  width: number;
+  height: number;
+  from: PixelSurface;
+  to: PixelSurface;
+}
+
+// One reused pair of scratch canvases per size. Keeping the pair across frames
+// avoids allocating ~2 x 4 MB canvases at 1280x720 on every mid-fade frame; the
+// contexts are created with `willReadFrequently` for cheaper readback.
+let pixelSurfacePair: PixelSurfacePair | undefined;
+let pixelSurfaceInUse = false;
+
+// 256x256 lookup table for one (progress, gamma) pair: index = (from << 8) | to.
+// Building the table costs ~65k pow calls once per frame; the pixel loop then
+// uses table lookups instead of per-channel Math.pow for opaque pixels.
+let gammaBlendTable = new Uint8Array(65536);
+let gammaTableProgress = Number.NaN;
+let gammaTableGamma = Number.NaN;
+
+function clampUnit(value: number): number {
+  return value <= 0 ? 0 : value >= 1 ? 1 : value;
+}
+
+function buildGammaBlendTable(progress: number, gamma: number): Uint8Array {
+  if (progress === gammaTableProgress && gamma === gammaTableGamma) {
+    return gammaBlendTable;
+  }
+  if (gammaBlendTable.length !== 65536) gammaBlendTable = new Uint8Array(65536);
+  const table = gammaBlendTable;
+  const p = clampUnit(progress);
+  if (gamma === 1) {
+    for (let f = 0; f < 256; f++) {
+      const base = (1 - p) * (f / 255);
+      const row = f << 8;
+      for (let t = 0; t < 256; t++) {
+        // Same normalized arithmetic as fadeGammaBlendChannel(gamma=1) so
+        // half-way rounding matches the reference helper exactly.
+        table[row | t] = Math.round((base + p * (t / 255)) * 255);
+      }
+    }
+  } else {
+    const encoded = new Float64Array(256);
+    for (let i = 0; i < 256; i++) {
+      encoded[i] = Math.pow(i / 255, gamma);
+    }
+    const invGamma = 1 / gamma;
+    for (let f = 0; f < 256; f++) {
+      const base = (1 - p) * (encoded[f] ?? 0);
+      const row = f << 8;
+      for (let t = 0; t < 256; t++) {
+        const mixed = base + p * (encoded[t] ?? 0);
+        table[row | t] = Math.round(Math.pow(mixed, invGamma) * 255);
+      }
+    }
+  }
+  gammaTableProgress = p;
+  gammaTableGamma = gamma;
+  return table;
+}
+
 /**
- * Opaque crossfade: outgoing frame at full opacity, then incoming frame
- * overlaid at alpha = blend weight `progress` (already eased by the caller).
- * At p = 0/1 only the corresponding frame is drawn (callers also fast-path
- * endpoints). Blending is linear in sRGB-encoded values, matching Canvas2D's
- * source-over space; the COM pass-1 gamma ≈ 1.6 finding is not applied per
- * pixel here (that would need offscreen buffers/getImageData) and is exposed
- * separately via `FADE_BLEND_GAMMA` / `fadeGammaBlendChannel`.
+ * Gamma-aware straight-alpha fade blend of RGBA byte buffers. `from`, `to`
+ * and `out` must have the same length; `out` may alias `from`.
+ *
+ * Alpha is composited linearly (source-over: incoming scaled by `progress`
+ * over outgoing), and each RGB channel is mixed with
+ * `fadeGammaBlendChannel(from, to, weight, gamma)` using the opacity share of
+ * the incoming layer (`weight = srcA / outA`; equals `progress` for opaque
+ * frames and reduces to standard source-over at `gamma = 1`). Inputs and
+ * outputs are 0..255; output channel values are rounded to integers, matching
+ * `Math.round(fadeGammaBlendChannel(...) * 255)`.
+ */
+export function blendFadeRgba(
+  from: Uint8ClampedArray,
+  to: Uint8ClampedArray,
+  out: Uint8ClampedArray,
+  progress: number,
+  gamma: number = FADE_BLEND_GAMMA,
+): void {
+  const p =
+    typeof progress === "number" && Number.isFinite(progress)
+      ? clampUnit(progress)
+      : 0;
+  const g =
+    typeof gamma === "number" && Number.isFinite(gamma) && gamma > 0
+      ? gamma
+      : 1;
+  const table = buildGammaBlendTable(p, g);
+  const length = Math.min(from.length, to.length, out.length);
+  for (let i = 0; i + 3 < length; i += 4) {
+    const fr = from[i] ?? 0;
+    const fg = from[i + 1] ?? 0;
+    const fb = from[i + 2] ?? 0;
+    const fa = from[i + 3] ?? 0;
+    const tr = to[i] ?? 0;
+    const tg = to[i + 1] ?? 0;
+    const tb = to[i + 2] ?? 0;
+    const ta = to[i + 3] ?? 0;
+    if (fa === 255 && ta === 255) {
+      out[i] = table[(fr << 8) | tr] ?? 0;
+      out[i + 1] = table[(fg << 8) | tg] ?? 0;
+      out[i + 2] = table[(fb << 8) | tb] ?? 0;
+      out[i + 3] = 255;
+      continue;
+    }
+    const aFrom = fa / 255;
+    const aTo = ta / 255;
+    const srcA = p * aTo;
+    const outA = srcA + aFrom * (1 - srcA);
+    if (outA <= 0) {
+      out[i] = 0;
+      out[i + 1] = 0;
+      out[i + 2] = 0;
+      out[i + 3] = 0;
+      continue;
+    }
+    const weight = srcA / outA;
+    out[i] = Math.round(
+      fadeGammaBlendChannel(fr / 255, tr / 255, weight, g) * 255,
+    );
+    out[i + 1] = Math.round(
+      fadeGammaBlendChannel(fg / 255, tg / 255, weight, g) * 255,
+    );
+    out[i + 2] = Math.round(
+      fadeGammaBlendChannel(fb / 255, tb / 255, weight, g) * 255,
+    );
+    out[i + 3] = Math.round(outA * 255);
+  }
+}
+
+function createPixelSurface(
+  width: number,
+  height: number,
+): PixelSurface | undefined {
+  const scope = globalThis as unknown as {
+    OffscreenCanvas?: new (w: number, h: number) => OffscreenCanvas;
+    document?: Document;
+  };
+  try {
+    if (typeof scope.OffscreenCanvas === "function") {
+      const canvas = new scope.OffscreenCanvas(width, height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (
+        ctx &&
+        typeof ctx.getImageData === "function" &&
+        typeof ctx.putImageData === "function" &&
+        typeof ctx.drawImage === "function"
+      ) {
+        return { canvas, ctx };
+      }
+    }
+  } catch {
+    // fall through to DOM canvas / linear fallback
+  }
+  try {
+    const doc = scope.document;
+    if (doc && typeof doc.createElement === "function") {
+      const canvas = doc.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (
+        ctx &&
+        typeof ctx.getImageData === "function" &&
+        typeof ctx.putImageData === "function" &&
+        typeof ctx.drawImage === "function"
+      ) {
+        return { canvas, ctx };
+      }
+    }
+  } catch {
+    // no 2D canvas support (minimal/mock context)
+  }
+  return undefined;
+}
+
+function canPixelBlendFade(ctx: Ctx2D): boolean {
+  if (
+    !ctx ||
+    typeof ctx.drawImage !== "function" ||
+    typeof ctx.save !== "function" ||
+    typeof ctx.restore !== "function"
+  ) {
+    return false;
+  }
+  const composite = ctx.globalCompositeOperation;
+  if (composite !== undefined && composite !== "source-over") return false;
+  const scope = globalThis as unknown as {
+    OffscreenCanvas?: unknown;
+    document?: { createElement?: unknown } | null;
+  };
+  const hasOffscreen = typeof scope.OffscreenCanvas === "function";
+  const hasDocument =
+    !!scope.document && typeof scope.document.createElement === "function";
+  return hasOffscreen || hasDocument;
+}
+
+function isRenderableFrame(source: TransitionFrameSource | undefined): boolean {
+  return (
+    source !== undefined &&
+    source !== null &&
+    (source.image != null || typeof source.draw === "function")
+  );
+}
+
+function acquirePixelSurfaces(
+  width: number,
+  height: number,
+): PixelSurfacePair | undefined {
+  if (pixelSurfaceInUse) return undefined;
+  let pair = pixelSurfacePair;
+  if (!pair || pair.width !== width || pair.height !== height) {
+    const from = createPixelSurface(width, height);
+    if (!from) return undefined;
+    const to = createPixelSurface(width, height);
+    if (!to) return undefined;
+    pair = { width, height, from, to };
+    pixelSurfacePair = pair;
+  }
+  pixelSurfaceInUse = true;
+  return pair;
+}
+
+function drawFrameToSurface(
+  surface: PixelSurface,
+  source: TransitionFrameSource,
+  width: number,
+  height: number,
+): void {
+  const sctx = surface.ctx;
+  sctx.save();
+  try {
+    if (typeof sctx.setTransform === "function") {
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    sctx.globalAlpha = 1;
+    sctx.globalCompositeOperation = "source-over";
+    sctx.clearRect(0, 0, width, height);
+    drawFrame(sctx, source, width, height);
+  } finally {
+    sctx.restore();
+  }
+}
+
+/**
+ * Renders both frames into scratch canvases, blends them per pixel with the
+ * calibrated gamma transfer, and draws the blended image into the caller's
+ * context in logical coordinates (respecting its current transform, clip and
+ * globalAlpha). Returns false when the environment cannot do offscreen pixel
+ * blending or readback fails (e.g. tainted canvas), so the caller can use the
+ * linear crossfade fallback.
+ */
+function drawGammaFade(
+  ctx: Ctx2D,
+  request: TransitionRequest,
+  width: number,
+  height: number,
+  progress: number,
+): boolean {
+  if (!canPixelBlendFade(ctx)) return false;
+  if (!isRenderableFrame(request.from) || !isRenderableFrame(request.to)) {
+    return false;
+  }
+  const pair = acquirePixelSurfaces(width, height);
+  if (!pair) return false;
+  try {
+    drawFrameToSurface(pair.from, request.from, width, height);
+    drawFrameToSurface(pair.to, request.to, width, height);
+    try {
+      const fromImage = pair.from.ctx.getImageData(0, 0, width, height);
+      const toImage = pair.to.ctx.getImageData(0, 0, width, height);
+      blendFadeRgba(
+        fromImage.data,
+        toImage.data,
+        fromImage.data,
+        progress,
+        FADE_BLEND_GAMMA,
+      );
+      pair.from.ctx.putImageData(fromImage, 0, 0);
+    } catch {
+      // Tainted canvas / readback failure: let the caller render linearly.
+      return false;
+    }
+    const alpha = baseAlpha(ctx);
+    ctx.save();
+    try {
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      ctx.drawImage(pair.from.canvas as CanvasImageSource, 0, 0, width, height);
+    } finally {
+      ctx.restore();
+    }
+    return true;
+  } finally {
+    pixelSurfaceInUse = false;
+  }
+}
+
+/**
+ * Crossfade with blend weight `progress` (already eased by the caller). At
+ * p = 0/1 only the corresponding frame is drawn (callers also fast-path
+ * endpoints).
+ *
+ * When offscreen 2D surfaces are available (browser DOM canvas or
+ * OffscreenCanvas), both frames are rasterized at logical size, blended per
+ * pixel through `FADE_BLEND_GAMMA` (~1.6, calibrated in COM passes 1-2), and
+ * composited once over the caller's transform/clip with caller globalAlpha. On
+ * minimal/mock contexts, readback failures (tainted cross-origin frames) or
+ * other composite modes, this falls back to the linear sRGB opaque crossfade:
+ * outgoing at full opacity, incoming overlaid at alpha = progress.
  */
 function drawFade(
   ctx: Ctx2D,
@@ -390,6 +704,7 @@ function drawFade(
     drawFrame(ctx, request.to, width, height);
     return;
   }
+  if (drawGammaFade(ctx, request, width, height, progress)) return;
   const alpha = baseAlpha(ctx);
   ctx.save();
   try {
