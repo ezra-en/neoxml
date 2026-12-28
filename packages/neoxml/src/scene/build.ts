@@ -12,8 +12,10 @@ import type { Presentation } from "../model/presentation.ts";
 import type { OpcPackage, Relationship } from "../opc/package.ts";
 import {
   type XmlElement,
+  type XmlNamespaceScope,
   attr,
   attrNS,
+  attrWithNamespace,
   childNamed,
   childrenNamed,
   parseXml,
@@ -2024,17 +2026,41 @@ function parseHyperlink(
   return link;
 }
 
-function findSlideTransition(root: XmlElement): XmlElement | undefined {
+/** Official PowerPoint 2010 extension namespace (p14). */
+const P14_NAMESPACE =
+  "http://schemas.microsoft.com/office/powerpoint/2010/main";
+
+interface SlideTransitionMatch {
+  el: XmlElement;
+  /** xmlns declaration maps from the slide root down to `el` (inclusive). */
+  namespaces: XmlNamespaceScope;
+}
+
+function findSlideTransition(
+  root: XmlElement,
+): SlideTransitionMatch | undefined {
   const direct = childNamed(root, "transition");
-  if (direct) return direct;
+  if (direct) {
+    return { el: direct, namespaces: [root.attrs, direct.attrs] };
+  }
   for (const alt of childrenNamed(root, "AlternateContent")) {
     for (const choice of childrenNamed(alt, "Choice")) {
       const transition = childNamed(choice, "transition");
-      if (transition) return transition;
+      if (transition) {
+        return {
+          el: transition,
+          namespaces: [root.attrs, alt.attrs, choice.attrs, transition.attrs],
+        };
+      }
     }
     for (const fallback of childrenNamed(alt, "Fallback")) {
       const transition = childNamed(fallback, "transition");
-      if (transition) return transition;
+      if (transition) {
+        return {
+          el: transition,
+          namespaces: [root.attrs, alt.attrs, fallback.attrs, transition.attrs],
+        };
+      }
     }
   }
   return undefined;
@@ -2042,7 +2068,10 @@ function findSlideTransition(root: XmlElement): XmlElement | undefined {
 
 const TRANSITION_NON_EFFECT_CHILDREN = new Set(["sndAc", "extLst"]);
 
-function parseTransition(el: XmlElement): SceneTransition {
+function parseTransition(
+  el: XmlElement,
+  namespaces: XmlNamespaceScope = [el.attrs],
+): SceneTransition {
   let effect: XmlElement | undefined;
   for (const child of elementChildren(el)) {
     if (TRANSITION_NON_EFFECT_CHILDREN.has(child.local)) continue;
@@ -2060,7 +2089,10 @@ function parseTransition(el: XmlElement): SceneTransition {
   }
   const advTm = numAttr(el, "advTm");
   if (advTm !== undefined && advTm >= 0) transition.advanceAfterMs = advTm;
-  const durRaw = attrNS(el, "dur");
+  // PowerPoint only honors transition `dur` when the attribute's prefix
+  // resolves to the official p14 namespace; wrong-namespace `dur` (as in the
+  // vendored animation.pptx fixture) is ignored in favor of `spd`.
+  const durRaw = attrWithNamespace(el, "dur", P14_NAMESPACE, namespaces);
   if (durRaw !== undefined) {
     const dur = Number(durRaw.trim());
     if (Number.isFinite(dur) && dur >= 0) transition.durationMs = dur;
@@ -4162,8 +4194,10 @@ export class SceneBuilder {
       warningSet,
     };
 
-    const transitionEl = findSlideTransition(root);
-    const transition = transitionEl ? parseTransition(transitionEl) : undefined;
+    const transitionMatch = findSlideTransition(root);
+    const transition = transitionMatch
+      ? parseTransition(transitionMatch.el, transitionMatch.namespaces)
+      : undefined;
 
     let timing: SceneTimingSummary | undefined;
     let timeline: SlideTimeline | undefined;

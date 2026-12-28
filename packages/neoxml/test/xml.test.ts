@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   attr,
   attrNS,
+  attrWithNamespace,
   childNamed,
   childrenNamed,
   parseXml,
+  resolveNamespacePrefix,
   textContent,
 } from "../src/xml/parse.ts";
 import type { XmlElement, XmlNode } from "../src/xml/parse.ts";
@@ -314,6 +316,51 @@ describe("attributes", () => {
     const multi = parseXml(`<x a:id="1" b:id="2"/>`);
     expect(attrNS(multi, "id")).toBe("1");
     expect(attrNS(multi, "other")).toBeUndefined();
+  });
+
+  test("attrWithNamespace resolves the prefix binding in scope", () => {
+    const uri = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+    const root = parseXml(
+      `<p:sld xmlns:p="urn:p" xmlns:q="${uri}"><p:transition q:dur="2000" dur="9"/></p:sld>`,
+    );
+    const tr = childNamed(root, "transition")!;
+    expect(attrWithNamespace(tr, "dur", uri, [root.attrs, tr.attrs])).toBe("2000");
+    // Unprefixed dur never matches, even if the URI is the default namespace.
+    expect(attrWithNamespace(tr, "dur", "urn:p", [root.attrs, tr.attrs])).toBeUndefined();
+
+    const wrong = parseXml(
+      '<p:sld xmlns:p14="http://example.com/wrong"><p:transition p14:dur="2799"/></p:sld>',
+    );
+    expect(
+      attrWithNamespace(childNamed(wrong, "transition"), "dur", uri),
+    ).toBeUndefined();
+
+    // Innermost xmlns declaration shadows outer bindings.
+    const shadowed = parseXml(
+      `<p:sld xmlns:p="${uri}"><p:transition xmlns:p="http://example.com/wrong" p:dur="5"/></p:sld>`,
+    );
+    const tr2 = childNamed(shadowed, "transition")!;
+    expect(attrWithNamespace(tr2, "dur", uri, [shadowed.attrs, tr2.attrs])).toBeUndefined();
+    const rebound = parseXml(
+      `<p:sld xmlns:p="http://example.com/wrong"><p:transition xmlns:p="${uri}" p:dur="5"/></p:sld>`,
+    );
+    const tr3 = childNamed(rebound, "transition")!;
+    expect(attrWithNamespace(tr3, "dur", uri, [rebound.attrs, tr3.attrs])).toBe("5");
+
+    // Null/undefined and empty local names are safe.
+    expect(attrWithNamespace(null, "dur", uri)).toBeUndefined();
+    expect(attrWithNamespace(tr, "", uri, [root.attrs, tr.attrs])).toBeUndefined();
+  });
+
+  test("resolveNamespacePrefix supports default and prefixed xmlns declarations", () => {
+    const scopes: Array<Record<string, string>> = [
+      { xmlns: "urn:default", "xmlns:a": "urn:a" },
+      { "xmlns:a": "urn:inner" },
+    ];
+    expect(resolveNamespacePrefix("", scopes)).toBe("urn:default");
+    expect(resolveNamespacePrefix("a", scopes)).toBe("urn:inner");
+    expect(resolveNamespacePrefix("b", scopes)).toBeUndefined();
+    expect(resolveNamespacePrefix("a", [])).toBeUndefined();
   });
 
   test("prototype-named attributes do not leak through lookups", () => {

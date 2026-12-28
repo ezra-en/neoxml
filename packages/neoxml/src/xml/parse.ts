@@ -615,6 +615,63 @@ export function attrNS(
   return undefined;
 }
 
+/** Chain of `attrs` maps from an element's root down to the element itself (outermost first). */
+export type XmlNamespaceScope = ReadonlyArray<Record<string, string>>;
+
+/**
+ * Resolves a namespace prefix to its URI using an in-scope chain of xmlns
+ * declarations (outermost to innermost). The innermost declaration wins.
+ * Pass `""` to resolve the default namespace (`xmlns`).
+ */
+export function resolveNamespacePrefix(
+  prefix: string,
+  scopes: XmlNamespaceScope,
+): string | undefined {
+  const key = prefix === "" ? "xmlns" : `xmlns:${prefix}`;
+  for (let i = scopes.length - 1; i >= 0; i--) {
+    const scope = scopes[i];
+    if (scope !== undefined && Object.hasOwn(scope, key)) {
+      return scope[key];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Namespace-aware lookup for prefixed attributes: the first attribute (in
+ * declaration order) whose qualified name is `prefix:local` and whose prefix
+ * resolves to `expectedUri` in `scopes` (chain of xmlns declaration maps
+ * from root to element, inclusive; defaults to the element's own attrs).
+ *
+ * Unprefixed attributes never match, even when `expectedUri` is the default
+ * namespace: XML default namespaces do not apply to attributes.
+ */
+export function attrWithNamespace(
+  el: XmlElement | undefined | null,
+  local: string,
+  expectedUri: string,
+  scopes?: XmlNamespaceScope,
+): string | undefined {
+  if (el == null || local.length === 0) return undefined;
+  const attrs = el.attrs;
+  const chain = scopes !== undefined && scopes.length > 0 ? scopes : [attrs];
+  const suffixLen = local.length;
+  for (const key in attrs) {
+    if (!Object.hasOwn(attrs, key)) continue;
+    if (key.length <= suffixLen + 1) continue;
+    const colonIdx = key.length - suffixLen - 1;
+    if (key.charCodeAt(colonIdx) !== CH_COLON || !key.endsWith(local)) {
+      continue;
+    }
+    const prefix = key.slice(0, colonIdx);
+    if (prefix.length === 0) continue;
+    if (resolveNamespacePrefix(prefix, chain) === expectedUri) {
+      return attrs[key];
+    }
+  }
+  return undefined;
+}
+
 /** Recursively concatenates all descendant text nodes in document order. */
 export function textContent(el: XmlElement | undefined | null): string {
   if (el == null) return "";
