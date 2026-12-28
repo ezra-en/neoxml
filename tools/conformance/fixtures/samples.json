@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "sdk-strict-area-chart",
+      "name": "sdk-strict-2D-Area-Charts.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/Graphics/2D%20Area-O12-PPT-Charts.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/Graphics)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict chart sample (2D area).",
+      "sha256": "36b0cf11905bb3a0c58a415a06968466f15ba13960b4ceeed526152ea8bb7b5b",
+      "expectedBytes": 81167
+    },
+    {
+      "id": "sdk-strict-pie-chart-3d",
+      "name": "sdk-strict-3D-Pie-Charts.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/Graphics/3D%20Pie-O12-PPT-Charts.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/Graphics)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict 3D pie chart sample.",
+      "sha256": "b34b3c05c81532532f86c58c8a762cacf82042c6b06f56a41e670bb13650d569",
+      "expectedBytes": 68916
+    },
+    {
+      "id": "sdk-strict-photo-album",
+      "name": "sdk-strict-photo-album3.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/Photo%20Album3.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict photo album sample.",
+      "sha256": "9d6fe63f940b267a601629deb7b4a3cd7a092a2c0c12d0714d49e8c752456474",
+      "expectedBytes": 144107
+    },
+    {
+      "id": "sdk-strict-clr-map",
+      "name": "sdk-strict-clrMap.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/%5BHC%5DclrMap-ColorMap-accent1-accent3.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict color-map sample.",
+      "sha256": "22bee0141896c7024a8c838461fc632c7e73a27f8018aa3f567f5f0161b2b152",
+      "expectedBytes": 36588
+    },
+    {
+      "id": "sdk-strict-timing",
+      "name": "sdk-strict-tavlst-timing.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/%5BHC%5Dtavlst-Time-tav-tm.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict timing tree sample.",
+      "sha256": "6dc8e1ac736e6e7f4fc64b77cb8e57fb942be52048429b8235f4389db88820e0",
+      "expectedBytes": 34241
+    },
+    {
+      "id": "sdk-strict-notes",
+      "name": "sdk-strict-notes.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/%5BHC%5Dnotes-Notes-showMasterPhAnim.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict notes master sample.",
+      "sha256": "26d44a4d8c113bf9f03b47977f8ac237e4a3651c4c3de900d8311d6f142d39e0",
+      "expectedBytes": 38460
+    },
+    {
+      "id": "sdk-strict-autofit",
+      "name": "sdk-strict-autofit.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/fontScale100000_mainNormAutofit_FontScaleMaximum.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict normAutofit fontScale sample.",
+      "sha256": "16a28c13fdb15623f4879ce476247605796b6b717dae9e632dfd64e585f0070c",
+      "expectedBytes": 37270
+    },
+    {
+      "id": "sdk-strict-slide-size",
+      "name": "sdk-strict-slide-size.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/sldsz-Slide%20Size-type-screen16x9.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict 16:9 slide size sample.",
+      "sha256": "e5d50eb72deb0d1282227b2300aeec3072d1957779b93f9b931583262e7c2614",
+      "expectedBytes": 34331
+    },
+    {
+      "id": "sdk-strict-bodypr",
+      "name": "sdk-strict-bodyPr-anchor.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/main_bodyPr_anchor_dist.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict text anchor sample.",
+      "sha256": "768aebb97f02dd5b3e8bf74b5a322a873221c676349184ed9a6e3635405d5f72",
+      "expectedBytes": 34226
+    },
+    {
+      "id": "sdk-strict-anim-clr",
+      "name": "sdk-strict-animclr.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/%5BHC%5Danimclr-Direction-cw.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict animation color sample.",
+      "sha256": "fa0a94afbd3400924f11ef3412ba987b22e30de60ce98637a9e912f9ac731719",
+      "expectedBytes": 34232
+    },
+    {
+      "id": "sdk-strict-zoom-ole",
+      "name": "sdk-strict-zoom-ole.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/presentation-Zoom%20of%20the%20embedded%20OLE%20Object-Server%20Zoom.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (O14ISOStrict/PowerPoint)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "ISO Strict OLE / zoom sample.",
+      "sha256": "715d47b77e7ba07e928d408c845910d65416246b9c63048670cd2cf54c511c62",
+      "expectedBytes": 33001
+    },
+    {
+      "id": "sdk-linked-presentation",
+      "name": "sdk-linked-presentation.pptx",
+      "url": "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/HasLinkedPresentation.pptx",
+      "source": "dotnet/Open-XML-SDK test assets (v2FxTestFiles/presentation)",
+      "license": "MIT",
+      "commit": "431ab05cf160248cc3885a4a766026d4f8243792",
+      "notes": "Presentation with linked/external parts (OPC external relationship edge case).",
+      "sha256": "4ce8afd55fc16634cd76e896419c450e2cafe5c92843f1c7a46dff1d8fdd8468",
+      "expectedBytes": 34738
+    },
+    {
+      "id": "docx4j-strict",
+      "name": "docx4j-strict.pptx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-samples-pptx4j/sample-docs/strict/strict.pptx",
+      "source": "plutext/docx4j samples (strict/strict.pptx)",
+      "license": "Apache-2.0",
+      "commit": "VERSION_17_3_10",
+      "notes": "docx4j ISO Strict sample presentation.",
+      "sha256": "cb550dbff26d879638ea7474a6b9ece321de15c62327d02cd6c050b2f1b59ace",
+      "expectedBytes": 103701
+    },
+    {
+      "id": "docx4j-sections",
+      "name": "docx4j-sections.pptx",
+      "url": "https://raw.githubusercontent.com/plutext/docx4j/VERSION_17_3_10/docx4j-digsig/src/test/resources/corpus/sections.pptx",
+      "source": "plutext/docx4j samples (sections.pptx)",
+      "license": "Apache-2.0",
+      "commit": "VERSION_17_3_10",
+      "notes": "Presentation with sections (p14 extension metadata).",
+      "sha256": "af84952de24854f10b2761ffe56755895ab0fb788f2817809a418859a2f26d86",
+      "expectedBytes": 36525
+    }
+  ],
+  "fetchedAt": "2026-12-28"
+}

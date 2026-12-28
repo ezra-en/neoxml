@@ -1,0 +1,3 @@
+.cache/
+validator-dotnet/bin/
+validator-dotnet/obj/
