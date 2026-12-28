@@ -12,6 +12,8 @@
  *   Map, so `has`/`byName` are O(1).
  */
 
+import { crc32 } from "./writer.ts";
+
 export interface ZipEntryInfo {
   name: string;
   /** 0 = stored, 8 = deflate. */
@@ -99,9 +101,7 @@ function findEocd(view: DataView, length: number): number {
     const commentLength = view.getUint16(pos + 20, true);
     if (pos + EOCD_MIN_SIZE + commentLength <= length) return pos;
   }
-  throw new Error(
-    "Invalid ZIP archive: End of Central Directory signature not found",
-  );
+  throw new Error("Invalid ZIP archive: End of Central Directory signature not found");
 }
 
 interface Zip64Eocd {
@@ -110,11 +110,7 @@ interface Zip64Eocd {
   cdOffset: number;
 }
 
-function readZip64Eocd(
-  view: DataView,
-  length: number,
-  eocdOffset: number,
-): Zip64Eocd | null {
+function readZip64Eocd(view: DataView, length: number, eocdOffset: number): Zip64Eocd | null {
   const locatorOffset = eocdOffset - 20;
   if (locatorOffset < 0) return null;
   if (view.getUint32(locatorOffset, true) !== SIG_ZIP64_LOCATOR) return null;
@@ -128,9 +124,7 @@ function readZip64Eocd(
     );
   }
   if (view.getUint32(zip64Offset, true) !== SIG_ZIP64_EOCD) {
-    throw new Error(
-      "Invalid ZIP archive: ZIP64 End of Central Directory signature not found",
-    );
+    throw new Error("Invalid ZIP archive: ZIP64 End of Central Directory signature not found");
   }
   // Zip64 EOCD layout: sig(4), record size(8), version made by(2),
   // version needed(2), disk number(4), cd start disk(4), entries on disk(8),
@@ -138,11 +132,7 @@ function readZip64Eocd(
   return {
     entries: readU64(view, zip64Offset + 32, "ZIP64 entry count"),
     cdSize: readU64(view, zip64Offset + 40, "ZIP64 central directory size"),
-    cdOffset: readU64(
-      view,
-      zip64Offset + 48,
-      "ZIP64 central directory offset",
-    ),
+    cdOffset: readU64(view, zip64Offset + 48, "ZIP64 central directory offset"),
   };
 }
 
@@ -166,9 +156,7 @@ function parseCentralRecord(
     );
   }
   if (view.getUint32(offset, true) !== SIG_CENTRAL_FILE) {
-    throw new Error(
-      `Invalid ZIP archive: bad central directory signature at offset ${offset}`,
-    );
+    throw new Error(`Invalid ZIP archive: bad central directory signature at offset ${offset}`);
   }
   const versionMadeBy = view.getUint16(offset + 4, true);
   const versionNeeded = view.getUint16(offset + 6, true);
@@ -268,9 +256,7 @@ function parseCentralRecord(
   const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
   const dataOffset = localHeaderOffset + 30 + localNameLen + localExtraLen;
   if (dataOffset + compressedSize > length) {
-    throw new Error(
-      `Invalid ZIP archive: data for entry "${name}" extends past end of file`,
-    );
+    throw new Error(`Invalid ZIP archive: data for entry "${name}" extends past end of file`);
   }
 
   return {
@@ -330,6 +316,20 @@ async function inflateRawBytes(data: Uint8Array): Promise<Uint8Array> {
   return collectStream(piped);
 }
 
+function verifyEntryData(name: string, entry: ZipEntryInfo, data: Uint8Array): void {
+  if (data.byteLength !== entry.uncompressedSize) {
+    throw new Error(
+      `ZIP entry "${name}" size mismatch: expected ${entry.uncompressedSize} bytes, got ${data.byteLength}`,
+    );
+  }
+  const actual = crc32(data);
+  if (actual !== entry.crc32) {
+    throw new Error(
+      `ZIP entry "${name}" CRC-32 mismatch: expected 0x${entry.crc32.toString(16)}, got 0x${actual.toString(16)}`,
+    );
+  }
+}
+
 function decodeTextBytes(data: Uint8Array): string {
   // UTF-16 BOMs are not valid at the start of well-formed XML/OPC parts, but
   // some producers emit them; handle them defensively.
@@ -373,11 +373,7 @@ export function openZip(bytes: Uint8Array): ZipArchive {
       entriesOnDisk = zip64.entries;
       cdSize = zip64.cdSize;
       cdOffset = zip64.cdOffset;
-    } else if (
-      cdSize === U32_MAX ||
-      cdOffset === U32_MAX ||
-      totalEntries === U16_MAX
-    ) {
+    } else if (cdSize === U32_MAX || cdOffset === U32_MAX || totalEntries === U16_MAX) {
       throw new Error(
         "Invalid ZIP archive: EOCD uses ZIP64 sentinel values but no ZIP64 End of Central Directory locator was found",
       );
@@ -469,11 +465,15 @@ export function openZip(bytes: Uint8Array): ZipArchive {
       }
       if (entry.method === 0) {
         // Stored: zero-copy subarray view into the archive buffer.
-        return bytes.subarray(start, start + entry.compressedSize);
+        const stored = bytes.subarray(start, start + entry.compressedSize);
+        verifyEntryData(name, entry, stored);
+        return stored;
       }
       if (entry.method === 8) {
         const compressed = bytes.subarray(start, start + entry.compressedSize);
-        return inflateRawBytes(compressed);
+        const inflated = await inflateRawBytes(compressed);
+        verifyEntryData(name, entry, inflated);
+        return inflated;
       }
       throw new Error(
         `ZIP entry "${name}" uses unsupported compression method ${entry.method} (supported: 0 stored, 8 deflate)`,

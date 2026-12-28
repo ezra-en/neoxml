@@ -636,6 +636,27 @@ async function main(): Promise<void> {
   }
 
   const summary = aggregate(reports, validatorInfo, options.roundtrip);
+  interface FileExpectation {
+    requiredModelElements?: number;
+    requiredSceneNodes?: number;
+    hiddenSlides?: number[];
+    sceneHidden?: boolean[];
+    gradientStopPositions?: number[];
+    textAnchor?: string;
+    lineSpacingPercent?: number;
+    editOk?: boolean;
+  }
+  let expectations: Record<string, FileExpectation> = {};
+  const expectationsPath = join(CONFORMANCE_DIR, "fixtures", "expectations.json");
+  if (existsSync(expectationsPath)) {
+    try {
+      expectations = JSON.parse(readFileSync(expectationsPath, "utf8"));
+    } catch (err) {
+      console.error(
+        `[conformance] could not parse expectations.json: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
   const gateViolations: Array<{ file: string; kind: string; detail: string }> = [];
   for (const file of reports) {
     for (const finding of file.structural.findings) {
@@ -667,6 +688,66 @@ async function main(): Promise<void> {
           kind: "neoxml-scene",
           detail: nx.sceneError ?? "buildAll() failed",
         });
+    }
+    const exp = expectations[file.name];
+    if (exp) {
+      const failExpect = (detail: string) =>
+        gateViolations.push({ file: file.relPath, kind: "expectation", detail });
+      if (
+        exp.requiredModelElements !== undefined &&
+        (nx.model?.elements ?? 0) < exp.requiredModelElements
+      ) {
+        failExpect(`model elements ${nx.model?.elements ?? 0} < ${exp.requiredModelElements}`);
+      }
+      if (exp.requiredSceneNodes !== undefined && (nx.scene?.nodes ?? 0) < exp.requiredSceneNodes) {
+        failExpect(`scene nodes ${nx.scene?.nodes ?? 0} < ${exp.requiredSceneNodes}`);
+      }
+      if (
+        exp.hiddenSlides !== undefined &&
+        JSON.stringify(nx.hiddenSlides ?? []) !== JSON.stringify(exp.hiddenSlides)
+      ) {
+        failExpect(
+          `hidden slides ${JSON.stringify(nx.hiddenSlides ?? [])} != ${JSON.stringify(exp.hiddenSlides)}`,
+        );
+      }
+      if (
+        exp.sceneHidden !== undefined &&
+        JSON.stringify(nx.semantics?.sceneHidden ?? []) !== JSON.stringify(exp.sceneHidden)
+      ) {
+        failExpect(
+          `scene hidden ${JSON.stringify(nx.semantics?.sceneHidden ?? [])} != ${JSON.stringify(exp.sceneHidden)}`,
+        );
+      }
+      if (exp.gradientStopPositions !== undefined) {
+        const actual = nx.semantics?.gradientStopPositions ?? [];
+        const ok =
+          actual.length === exp.gradientStopPositions.length &&
+          exp.gradientStopPositions.every(
+            (expected, i) => Math.abs((actual[i] ?? Number.NaN) - expected) < 1e-6,
+          );
+        if (!ok) {
+          failExpect(
+            `gradient stops ${JSON.stringify(actual)} != ${JSON.stringify(exp.gradientStopPositions)}`,
+          );
+        }
+      }
+      if (exp.textAnchor !== undefined && nx.semantics?.textAnchor !== exp.textAnchor) {
+        failExpect(`text anchor ${String(nx.semantics?.textAnchor)} != ${exp.textAnchor}`);
+      }
+      if (exp.lineSpacingPercent !== undefined) {
+        const actual = nx.semantics?.lineSpacingPercent;
+        if (actual === undefined || Math.abs(actual - exp.lineSpacingPercent) > 1e-6) {
+          failExpect(`line spacing ${String(actual)} != ${exp.lineSpacingPercent}`);
+        }
+      }
+      if (exp.editOk === true && options.roundtrip) {
+        const edit = nx.roundTrip?.edit;
+        if (!edit?.attempted || edit.ok !== true) {
+          failExpect(
+            `edit smoke did not succeed (${edit?.error ?? edit?.skipped ?? "not attempted"})`,
+          );
+        }
+      }
     }
     if (options.roundtrip) {
       const rt = nx.roundTrip;

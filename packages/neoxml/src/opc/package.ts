@@ -11,13 +11,10 @@
  *   small attribute regex; no DOM is built.
  */
 
-import {
-  crc32,
-  deflateRaw,
-  writeZip,
-  type ZipWriteEntry,
-} from "./writer.ts";
+import { crc32, deflateRaw, writeZip, type ZipWriteEntry } from "./writer.ts";
 import { openZip, type ZipArchive, type ZipEntryInfo } from "./zip.ts";
+import { attr, attrNS, parseXml, type XmlElement } from "../xml/parse.ts";
+import { serializeXml } from "../xml/serialize.ts";
 
 export interface Relationship {
   id: string;
@@ -27,6 +24,153 @@ export interface Relationship {
 }
 
 const textEncoder = new TextEncoder();
+
+export const TRANSITIONAL_RELATIONSHIP_BASE =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+export const STRICT_RELATIONSHIP_BASE = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+const PACKAGE_RELATIONSHIP_BASE = "http://schemas.openxmlformats.org/package/2006/relationships/";
+const MS_RELATIONSHIP_RE =
+  /^https?:\/\/schemas\.microsoft\.com\/office\/\d{4}(?:\/\d{2})?\/relationships\/(.+)$/;
+
+/**
+ * Returns the relationship kind suffix when `type` uses a known OOXML
+ * relationship namespace URI (Transitional, Strict, OPC package or a
+ * Microsoft extension namespace). Arbitrary URIs that merely end in the same
+ * suffix are not accepted.
+ */
+export function relationshipTypeLocalName(type: string): string | undefined {
+  const t = type.trim();
+  for (const base of [
+    TRANSITIONAL_RELATIONSHIP_BASE,
+    STRICT_RELATIONSHIP_BASE,
+    PACKAGE_RELATIONSHIP_BASE,
+  ]) {
+    if (t.startsWith(base)) {
+      const suffix = t.slice(base.length);
+      return suffix === "" ? undefined : suffix;
+    }
+  }
+  const ms = MS_RELATIONSHIP_RE.exec(t);
+  if (ms && ms[1] !== undefined) return ms[1];
+  return undefined;
+}
+
+/** True when `type` is the given relationship kind in a legal namespace. */
+export function isRelationshipType(type: string, local: string): boolean {
+  return relationshipTypeLocalName(type) === local;
+}
+
+function asciiLower(value: string): string {
+  let out = "";
+  let last = 0;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0x41 && code <= 0x5a) {
+      out += value.slice(last, i) + String.fromCharCode(code + 32);
+      last = i + 1;
+    }
+  }
+  return last === 0 ? value : out + value.slice(last);
+}
+
+function validatePartName(part: string): void {
+  if (part === "[Content_Types].xml") return;
+  if (part === "") {
+    throw new Error('Invalid OPC part name "": name is empty');
+  }
+  if (part.startsWith("/")) {
+    throw new Error(`Invalid OPC part name "${part}": must be relative`);
+  }
+  if (part.includes("\\")) {
+    throw new Error(`Invalid OPC part name "${part}": contains backslash`);
+  }
+  const segments = part.split("/");
+  for (const segment of segments) {
+    if (segment === "" || segment === "." || segment === "..") {
+      throw new Error(`Invalid OPC part name "${part}": empty or dot segment`);
+    }
+  }
+}
+
+/** Percent-decodes a URI path, keeping malformed escapes untouched. */
+function percentDecode(value: string): string {
+  if (!value.includes("%")) return value;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value.replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) => {
+      try {
+        return decodeURIComponent(seq);
+      } catch {
+        return seq;
+      }
+    });
+  }
+}
+
+const EXTENSION_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  xml: "application/xml",
+  rels: "application/vnd.openxmlformats-package.relationships+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  emf: "image/x-emf",
+  wmf: "image/x-wmf",
+  svg: "image/svg+xml",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  wmv: "video/x-ms-wmv",
+  webm: "video/webm",
+  bin: "application/octet-stream",
+};
+
+function inferContentType(part: string): string {
+  const slash = part.lastIndexOf("/");
+  const base = slash >= 0 ? part.slice(slash + 1) : part;
+  const dot = base.lastIndexOf(".");
+  if (dot >= 0 && dot < base.length - 1) {
+    const ext = base.slice(dot + 1).toLowerCase();
+    const known = EXTENSION_CONTENT_TYPES[ext];
+    if (known !== undefined) return known;
+  }
+  return "application/octet-stream";
+}
+
+export interface ContentTypeMap {
+  /** Extension (lowercase, no dot) -> content type. */
+  defaults: Map<string, string>;
+  /** Part name without leading slash (lowercase) -> content type. */
+  overrides: Map<string, string>;
+}
+
+/** Parses [Content_Types].xml by XML local-name, independent of prefixes. */
+export function parseContentTypesXml(xml: string): ContentTypeMap {
+  const map: ContentTypeMap = {
+    defaults: new Map(),
+    overrides: new Map(),
+  };
+  const root = parseXml(xml);
+  for (const child of root.children) {
+    if (child.kind !== "element") continue;
+    if (child.local === "Default") {
+      const ext = attrAny(child, "Extension")?.trim().toLowerCase();
+      const ct = attrAny(child, "ContentType")?.trim();
+      if (ext && ct) map.defaults.set(ext, ct);
+    } else if (child.local === "Override") {
+      const partName = attrAny(child, "PartName")?.replace(/^\/+/, "").trim();
+      const ct = attrAny(child, "ContentType")?.trim();
+      if (partName && ct) map.overrides.set(partName.toLowerCase(), ct);
+    }
+  }
+  return map;
+}
 
 /** Returns the .rels part path for a source part ("" = package root). */
 export function relsPathFor(part: string): string {
@@ -62,17 +206,14 @@ export function normalizePartPath(path: string): string {
  * Resolves a relationship target against `part`. Returns null for external
  * targets, paths escaping above the package root, or empty results.
  */
-function resolvePartTarget(
-  part: string,
-  target: string,
-  targetMode?: string,
-): string | null {
+function resolvePartTarget(part: string, target: string, targetMode?: string): string | null {
   if (targetMode !== undefined && targetMode.toLowerCase() === "external") {
     return null;
   }
-  let targetPath = target;
-  // OPC targets are URI references; normalize backslashes that occasionally
-  // appear in hand-written packages.
+  // OPC targets are URI references: percent-decode before resolving dot
+  // segments and comparing against part names. Normalize backslashes that
+  // occasionally appear in hand-written packages.
+  let targetPath = percentDecode(target);
   if (targetPath.includes("\\")) targetPath = targetPath.replace(/\\/g, "/");
   if (targetPath === "") return null;
 
@@ -113,133 +254,47 @@ function decodeTextBytes(data: Uint8Array): string {
   return new TextDecoder("utf-8").decode(data);
 }
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-};
-
-/** Decodes XML entities in one pass so "&amp;lt;" yields "&lt;", not "<". */
-function decodeXmlEntities(value: string): string {
-  if (!value.includes("&")) return value;
-  return value.replace(
-    /&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g,
-    (match, body: string) => {
-      if (body.charCodeAt(0) === 35 /* # */) {
-        const isHex = body[1] === "x" || body[1] === "X";
-        const code = Number.parseInt(body.slice(isHex ? 2 : 1), isHex ? 16 : 10);
-        if (Number.isFinite(code) && code >= 0 && code <= 0x10ffff) {
-          try {
-            return String.fromCodePoint(code);
-          } catch {
-            return match;
-          }
-        }
-        return match;
-      }
-      const named = NAMED_ENTITIES[body];
-      return named !== undefined ? named : match;
-    },
-  );
-}
-
-const ATTRIBUTE_RE = /([A-Za-z_:][\w:.\-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-const RELATIONSHIP_TAG_LEN = "<Relationship".length;
-
-function isTagBoundary(code: number): boolean {
-  // Whitespace, '/', or '>' may follow the element name.
-  return (
-    code === 0x20 ||
-    code === 0x09 ||
-    code === 0x0a ||
-    code === 0x0d ||
-    code === 0x2f ||
-    code === 0x3e
-  );
+function attrAny(el: XmlElement, name: string): string | undefined {
+  return attr(el, name) ?? attrNS(el, name);
 }
 
 /**
- * Extracts all `<Relationship ...>` elements from a .rels document.
- * Single linear pass: skips comments, matches only the `<Relationship` start
- * tag, scans to the closing '>' while respecting quoted attribute values, and
- * reads just the attributes we need (Id/Type/Target/TargetMode) in any order.
+ * Extracts all Relationship elements from a .rels document using the XML
+ * parser, so any namespace prefix on the root or Relationship elements works.
+ * Attributes are read by local name; comments/entities/attribute order are
+ * handled by the parser.
  */
 function parseRelationships(xml: string): Relationship[] {
   const result: Relationship[] = [];
-  const length = xml.length;
-  let pos = 0;
-  while (pos < length) {
-    const lt = xml.indexOf("<", pos);
-    if (lt < 0) break;
-    if (xml.startsWith("<!--", lt)) {
-      const commentEnd = xml.indexOf("-->", lt + 4);
-      if (commentEnd < 0) break;
-      pos = commentEnd + 3;
+  let root: XmlElement;
+  try {
+    root = parseXml(xml);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid relationships part XML: ${detail}`);
+  }
+  if (root.local !== "Relationships" && root.local !== "Relationship") {
+    return result;
+  }
+  const candidates = root.local === "Relationship" ? [root] : root.children;
+  for (const child of candidates) {
+    if (child.kind !== "element" || child.local !== "Relationship") continue;
+    const id = attrAny(child, "Id");
+    const type = attrAny(child, "Type");
+    const target = attrAny(child, "Target");
+    if (id === undefined || type === undefined || target === undefined) {
       continue;
     }
-    if (
-      xml.startsWith("<Relationship", lt) &&
-      lt + RELATIONSHIP_TAG_LEN < length &&
-      isTagBoundary(xml.charCodeAt(lt + RELATIONSHIP_TAG_LEN))
-    ) {
-      const start = lt + RELATIONSHIP_TAG_LEN;
-      let i = start;
-      let quote = 0;
-      while (i < length) {
-        const c = xml.charCodeAt(i);
-        if (quote !== 0) {
-          if (c === quote) quote = 0;
-        } else if (c === 0x22 || c === 0x27) {
-          quote = c;
-        } else if (c === 0x3e) {
-          break;
-        }
-        i++;
-      }
-      if (i >= length) break; // malformed / truncated tag
-      const tag = xml.slice(start, i);
-      let id: string | undefined;
-      let type: string | undefined;
-      let target: string | undefined;
-      let targetMode: string | undefined;
-      ATTRIBUTE_RE.lastIndex = 0;
-      for (;;) {
-        const attr = ATTRIBUTE_RE.exec(tag);
-        if (!attr) break;
-        const attrName = attr[1];
-        const raw = attr[2] !== undefined ? attr[2] : (attr[3] ?? "");
-        switch (attrName) {
-          case "Id":
-            id = decodeXmlEntities(raw);
-            break;
-          case "Type":
-            type = decodeXmlEntities(raw);
-            break;
-          case "Target":
-            target = decodeXmlEntities(raw);
-            break;
-          case "TargetMode":
-            targetMode = decodeXmlEntities(raw);
-            break;
-          default:
-            break;
-        }
-      }
-      pos = i + 1;
-      if (id === undefined || type === undefined || target === undefined) {
-        continue;
-      }
-      const rel: Relationship = { id, type, target };
-      if (targetMode !== undefined) rel.targetMode = targetMode;
-      result.push(rel);
-      continue;
-    }
-    pos = lt + 1;
+    const rel: Relationship = { id, type, target };
+    const targetMode = attrAny(child, "TargetMode");
+    if (targetMode !== undefined) rel.targetMode = targetMode;
+    result.push(rel);
   }
   return result;
 }
+
+const CONTENT_TYPES_PART = "[Content_Types].xml";
+const CONTENT_TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
 
 export class OpcPackage {
   readonly zip: ZipArchive;
@@ -247,18 +302,30 @@ export class OpcPackage {
   /** Current part names in order: original order minus removed, then added. */
   #names: string[];
   #present: Set<string>;
+  #lowerToName = new Map<string, string>();
   /** Bytes of parts written via setPart (overrides the original archive). */
   #modified = new Map<string, Uint8Array>();
   #bytesCache = new Map<string, Uint8Array>();
   #textCache = new Map<string, string>();
   #relsCache = new Map<string, Relationship[]>();
+  #pendingContentTypes = new Set<string>();
 
   private constructor(zip: ZipArchive) {
     this.zip = zip;
     this.#names = [];
     this.#present = new Set();
     for (const entry of zip.entries) {
-      if (this.#present.has(entry.name)) continue;
+      const key = asciiLower(entry.name);
+      const existing = this.#lowerToName.get(key);
+      if (existing !== undefined) {
+        if (existing === entry.name) {
+          throw new Error(`Invalid OPC package: duplicate ZIP entry name "${entry.name}"`);
+        }
+        throw new Error(
+          `Invalid OPC package: part name "${entry.name}" differs only by case from "${existing}"`,
+        );
+      }
+      this.#lowerToName.set(key, entry.name);
       this.#present.add(entry.name);
       this.#names.push(entry.name);
     }
@@ -277,8 +344,18 @@ export class OpcPackage {
     return this.#names.slice();
   }
 
+  /** Case-insensitive (ASCII) canonical part lookup. */
+  canonicalPartName(part: string): string | undefined {
+    const direct = this.#lowerToName.get(asciiLower(part));
+    if (direct !== undefined) return direct;
+    if (part.startsWith("/")) {
+      return this.#lowerToName.get(asciiLower(part.slice(1)));
+    }
+    return undefined;
+  }
+
   hasPart(part: string): boolean {
-    return this.#present.has(part);
+    return this.canonicalPartName(part) !== undefined;
   }
 
   /**
@@ -287,35 +364,48 @@ export class OpcPackage {
    * treat the returned array as read-only.
    */
   async bytes(part: string): Promise<Uint8Array> {
-    const modified = this.#modified.get(part);
+    const canonical = this.canonicalPartName(part) ?? part;
+    const modified = this.#modified.get(canonical);
     if (modified !== undefined) return modified;
-    const cached = this.#bytesCache.get(part);
+    const cached = this.#bytesCache.get(canonical);
     if (cached !== undefined) return cached;
-    if (!this.zip.has(part)) {
+    if (!this.zip.has(canonical)) {
       throw new Error(`Part not found in package: "${part}"`);
     }
-    const data = await this.zip.read(part);
-    this.#bytesCache.set(part, data);
+    const data = await this.zip.read(canonical);
+    this.#bytesCache.set(canonical, data);
     return data;
   }
 
   async text(part: string): Promise<string> {
-    const cached = this.#textCache.get(part);
+    const canonical = this.canonicalPartName(part) ?? part;
+    const cached = this.#textCache.get(canonical);
     if (cached !== undefined) return cached;
-    const data = await this.bytes(part);
+    const data = await this.bytes(canonical);
     const decoded = decodeTextBytes(data);
-    this.#textCache.set(part, decoded);
+    this.#textCache.set(canonical, decoded);
     return decoded;
   }
 
   setPart(part: string, data: Uint8Array | string): void {
+    validatePartName(part);
+    let name = this.canonicalPartName(part);
+    const existed = name !== undefined;
+    if (name === undefined) {
+      name = part;
+      this.#lowerToName.set(asciiLower(name), name);
+    }
     const bytes = typeof data === "string" ? textEncoder.encode(data) : data;
-    this.#modified.set(part, bytes);
-    this.#bytesCache.set(part, bytes);
-    this.#textCache.delete(part);
-    if (!this.#present.has(part)) {
-      this.#present.add(part);
-      this.#names.push(part);
+    this.#modified.set(name, bytes);
+    this.#bytesCache.set(name, bytes);
+    this.#textCache.delete(name);
+    if (!existed) {
+      this.#present.add(name);
+      this.#names.push(name);
+      if (name !== CONTENT_TYPES_PART) this.#pendingContentTypes.add(name);
+    }
+    if (name === CONTENT_TYPES_PART) {
+      this.#pendingContentTypes.delete(name);
     }
     // A changed part may be a .rels file or the target of relationships;
     // relationship parsing is cheap, so invalidate the small rels cache.
@@ -323,37 +413,39 @@ export class OpcPackage {
   }
 
   removePart(part: string): void {
-    if (!this.#present.has(part)) return;
-    this.#present.delete(part);
-    const idx = this.#names.indexOf(part);
+    const name = this.canonicalPartName(part);
+    if (name === undefined) return;
+    this.#present.delete(name);
+    this.#lowerToName.delete(asciiLower(name));
+    const idx = this.#names.indexOf(name);
     if (idx >= 0) this.#names.splice(idx, 1);
-    this.#modified.delete(part);
-    this.#bytesCache.delete(part);
-    this.#textCache.delete(part);
+    this.#modified.delete(name);
+    this.#bytesCache.delete(name);
+    this.#textCache.delete(name);
+    this.#pendingContentTypes.delete(name);
     this.#relsCache.clear();
   }
 
   /** Parses and caches the relationships of `part` ("" = package root). */
   async rels(part: string): Promise<Relationship[]> {
     const relsPath = relsPathFor(part);
-    const cached = this.#relsCache.get(relsPath);
+    const canonical = this.canonicalPartName(relsPath) ?? relsPath;
+    const cached = this.#relsCache.get(canonical);
     if (cached !== undefined) return cached;
     let result: Relationship[];
-    if (!this.hasPart(relsPath)) {
+    if (!this.hasPart(canonical)) {
       result = [];
     } else {
-      result = parseRelationships(await this.text(relsPath));
+      result = parseRelationships(await this.text(canonical));
     }
-    this.#relsCache.set(relsPath, result);
+    this.#relsCache.set(canonical, result);
     return result;
   }
 
-  resolveTarget(
-    part: string,
-    target: string,
-    targetMode?: string,
-  ): string | null {
-    return resolvePartTarget(part, target, targetMode);
+  resolveTarget(part: string, target: string, targetMode?: string): string | null {
+    const resolved = resolvePartTarget(part, target, targetMode);
+    if (resolved === null) return null;
+    return this.canonicalPartName(resolved) ?? resolved;
   }
 
   async relatedPart(
@@ -363,11 +455,125 @@ export class OpcPackage {
     const relationships = await this.rels(part);
     for (const rel of relationships) {
       if (rel.id !== relId) continue;
-      const resolved = resolvePartTarget(part, rel.target, rel.targetMode);
+      const resolved = this.resolveTarget(part, rel.target, rel.targetMode);
       if (resolved === null) return null;
       return { part: resolved, rel };
     }
     return null;
+  }
+
+  /** Parses [Content_Types].xml (namespace/prefix independent). */
+  async contentTypes(): Promise<ContentTypeMap> {
+    if (!this.hasPart(CONTENT_TYPES_PART)) {
+      return { defaults: new Map(), overrides: new Map() };
+    }
+    return parseContentTypesXml(await this.text(CONTENT_TYPES_PART));
+  }
+
+  /** Resolves the effective content type of a part, if any. */
+  async contentTypeForPart(part: string): Promise<string | undefined> {
+    const map = await this.contentTypes();
+    const key = part.replace(/^\/+/, "").toLowerCase();
+    const override = map.overrides.get(key);
+    if (override !== undefined) return override;
+    const slash = key.lastIndexOf("/");
+    const base = slash >= 0 ? key.slice(slash + 1) : key;
+    const dot = base.lastIndexOf(".");
+    if (dot < 0 || dot === base.length - 1) return undefined;
+    return map.defaults.get(base.slice(dot + 1));
+  }
+
+  /**
+   * Ensures [Content_Types].xml maps `part`. Without an explicit content type
+   * an existing Default/Override match is left alone; otherwise an Override is
+   * added (using a known extension type or application/octet-stream).
+   */
+  async ensureContentType(part: string, contentType?: string): Promise<void> {
+    const clean = part.replace(/^\/+/, "");
+    if (clean === CONTENT_TYPES_PART) return;
+    const ct = contentType ?? inferContentType(clean);
+    const map = await this.contentTypes();
+    const key = clean.toLowerCase();
+    const existing = map.overrides.get(key);
+    if (existing === ct) return;
+    if (existing === undefined && contentType === undefined) {
+      const slash = clean.lastIndexOf("/");
+      const base = slash >= 0 ? clean.slice(slash + 1) : clean;
+      const dot = base.lastIndexOf(".");
+      const ext = dot >= 0 && dot < base.length - 1 ? base.slice(dot + 1).toLowerCase() : undefined;
+      if (ext !== undefined && map.defaults.has(ext)) return;
+    }
+    await this.#upsertContentTypeOverride(clean, ct);
+  }
+
+  async #upsertContentTypeOverride(part: string, contentType: string): Promise<void> {
+    let root: XmlElement;
+    if (this.hasPart(CONTENT_TYPES_PART)) {
+      root = parseXml(await this.text(CONTENT_TYPES_PART));
+    } else {
+      root = {
+        kind: "element",
+        name: "Types",
+        local: "Types",
+        attrs: { xmlns: CONTENT_TYPES_NS },
+        children: [],
+      };
+    }
+    const key = part.toLowerCase();
+    let found: XmlElement | undefined;
+    for (const child of root.children) {
+      if (child.kind !== "element" || child.local !== "Override") continue;
+      const pn = attr(child, "PartName")?.replace(/^\/+/, "").trim();
+      if (pn !== undefined && pn.toLowerCase() === key) {
+        found = child;
+        break;
+      }
+    }
+    if (found !== undefined) {
+      found.attrs["ContentType"] = contentType;
+    } else {
+      const colon = root.name.indexOf(":");
+      const prefix = colon >= 0 ? root.name.slice(0, colon + 1) : "";
+      root.children.push({
+        kind: "element",
+        name: `${prefix}Override`,
+        local: "Override",
+        attrs: {
+          PartName: `/${part}`,
+          ContentType: contentType,
+        },
+        children: [],
+      });
+    }
+    if (!this.hasPart(CONTENT_TYPES_PART)) {
+      this.#present.add(CONTENT_TYPES_PART);
+      this.#lowerToName.set(asciiLower(CONTENT_TYPES_PART), CONTENT_TYPES_PART);
+      this.#names.push(CONTENT_TYPES_PART);
+    }
+    const encoded = textEncoder.encode(serializeXml(root));
+    this.#modified.set(CONTENT_TYPES_PART, encoded);
+    this.#bytesCache.set(CONTENT_TYPES_PART, encoded);
+    this.#textCache.delete(CONTENT_TYPES_PART);
+  }
+
+  async #maintainContentTypes(): Promise<void> {
+    if (this.#pendingContentTypes.size === 0) return;
+    const pending = [...this.#pendingContentTypes];
+    this.#pendingContentTypes.clear();
+    if (!this.hasPart(CONTENT_TYPES_PART)) return;
+    const map = await this.contentTypes();
+    for (const part of pending) {
+      if (!this.hasPart(part)) continue;
+      const key = part.toLowerCase();
+      if (map.overrides.has(key)) continue;
+      const slash = part.lastIndexOf("/");
+      const base = slash >= 0 ? part.slice(slash + 1) : part;
+      const dot = base.lastIndexOf(".");
+      const ext = dot >= 0 && dot < base.length - 1 ? base.slice(dot + 1).toLowerCase() : undefined;
+      if (ext !== undefined && map.defaults.has(ext)) continue;
+      await this.#upsertContentTypeOverride(part, inferContentType(part));
+      map.overrides.set(key, inferContentType(part));
+    }
   }
 
   /**
@@ -377,6 +583,7 @@ export class OpcPackage {
    * O(parts) plus compression work proportional to modified bytes only.
    */
   async save(): Promise<Uint8Array> {
+    await this.#maintainContentTypes();
     const out: ZipWriteEntry[] = [];
     for (const name of this.#names) {
       const modified = this.#modified.get(name);

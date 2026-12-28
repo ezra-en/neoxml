@@ -1,0 +1,24 @@
+{
+  "hidden-slide.pptx": {
+    "requiredModelElements": 2,
+    "requiredSceneNodes": 2,
+    "hiddenSlides": [2],
+    "sceneHidden": [false, true]
+  },
+  "mce-shape.pptx": {
+    "requiredModelElements": 1,
+    "requiredSceneNodes": 1
+  },
+  "strict-alt-prefix.pptx": {
+    "requiredModelElements": 1,
+    "requiredSceneNodes": 1,
+    "editOk": true
+  },
+  "strict-percent.pptx": {
+    "requiredModelElements": 1,
+    "requiredSceneNodes": 1,
+    "gradientStopPositions": [0, 0.5, 1],
+    "textAnchor": "distributed",
+    "lineSpacingPercent": 1.5
+  }
+}

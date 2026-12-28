@@ -9,7 +9,12 @@
  * SceneBuilder instance, and built scenes are cached per slide index.
  */
 import type { Presentation } from "../model/presentation.ts";
-import type { OpcPackage, Relationship } from "../opc/package.ts";
+import {
+  type OpcPackage,
+  type Relationship,
+  isRelationshipType,
+  relationshipTypeLocalName,
+} from "../opc/package.ts";
 import {
   type XmlElement,
   type XmlNamespaceScope,
@@ -21,6 +26,20 @@ import {
   parseXml,
   textContent,
 } from "../xml/parse.ts";
+import {
+  mapOoxmlTextAnchor,
+  parseOoxmlInteger,
+  parseOoxmlNumber,
+  parseOoxmlOnOff,
+  parseOoxmlPercent,
+} from "../xml/datatypes.ts";
+import { preprocessMce } from "../xml/mce.ts";
+import {
+  CHART_STRICT_NS,
+  CHART_TRANSITIONAL_NS,
+  DIAGRAM_STRICT_NS,
+  DIAGRAM_TRANSITIONAL_NS,
+} from "../xml/namespaces.ts";
 import { layoutText } from "../layout/text.ts";
 import { parseSlideTimeline } from "../animation/parse.ts";
 import type { SlideTimeline } from "../animation/types.ts";
@@ -80,9 +99,13 @@ const EMU_PER_PX = 9525;
 const PT_TO_PX = 96 / 72;
 const DEFAULT_INSET_X = 91440;
 const DEFAULT_INSET_Y = 45720;
-const CHART_GRAPHIC_URI =
-  "http://schemas.openxmlformats.org/drawingml/2006/chart";
-const DIAGRAM_URI = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+function isChartGraphicUri(uri: string | undefined): boolean {
+  return uri === CHART_TRANSITIONAL_NS || uri === CHART_STRICT_NS;
+}
+
+function isDiagramGraphicUri(uri: string | undefined): boolean {
+  return uri === DIAGRAM_TRANSITIONAL_NS || uri === DIAGRAM_STRICT_NS;
+}
 
 export interface SceneBuildOptions {
   /** 1 = 96 dpi (1 px = 9525 EMU). All px values multiply by scale. Default 1. */
@@ -148,9 +171,7 @@ function parseTheme(root: XmlElement): ThemeData {
   for (const key of THEME_COLOR_KEYS) {
     const entry = childNamed(clrScheme, key);
     const colorEl = findColorElement(entry);
-    const resolved = colorEl
-      ? resolveColorElement(colorEl, emptyColorCtx)
-      : undefined;
+    const resolved = colorEl ? resolveColorElement(colorEl, emptyColorCtx) : undefined;
     const fallback = DEFAULT_THEME_COLORS[key] ?? BLACK;
     colors[key] = resolved ?? { ...fallback };
   }
@@ -285,22 +306,32 @@ interface SlideCtx {
 // Small XML/number helpers
 // ---------------------------------------------------------------------------
 
-function numAttr(
+function numAttr(el: XmlElement | undefined | null, name: string): number | undefined {
+  if (!el) return undefined;
+  return parseOoxmlNumber(attr(el, name));
+}
+
+function percentAttr(
   el: XmlElement | undefined | null,
   name: string,
+  ctx?: SlideCtx,
+  label?: string,
 ): number | undefined {
   if (!el) return undefined;
   const raw = attr(el, name);
   if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
-  if (trimmed === "") return undefined;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : undefined;
+  const value = parseOoxmlPercent(raw);
+  if (value === undefined && raw.trim() !== "") {
+    if (ctx && label) {
+      warn(ctx, `invalid percentage "${raw}" on ${label}/${name} (ignored)`);
+    }
+  }
+  return value;
 }
 
 function parseOnOff(value: string | undefined): boolean {
   if (value === undefined) return false;
-  return value === "1" || value === "true" || value === "on";
+  return parseOoxmlOnOff(value) === true;
 }
 
 function boolAttr(el: XmlElement | undefined | null, name: string): boolean {
@@ -308,11 +339,7 @@ function boolAttr(el: XmlElement | undefined | null, name: string): boolean {
 }
 
 function parseInteger(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? Math.trunc(n) : undefined;
+  return parseOoxmlInteger(value);
 }
 
 function warn(ctx: SlideCtx, message: string): void {
@@ -361,10 +388,7 @@ function completeXfrm(raw: RawXfrm | undefined): RawXfrm | undefined {
   return raw && raw.hasOff && raw.hasExt ? raw : undefined;
 }
 
-function rawToSceneTransform(
-  raw: RawXfrm,
-  coord: CoordCtx,
-): SceneTransform {
+function rawToSceneTransform(raw: RawXfrm, coord: CoordCtx): SceneTransform {
   return {
     x: raw.x * coord.unitX + coord.offsetX,
     y: raw.y * coord.unitY + coord.offsetY,
@@ -388,9 +412,7 @@ interface NonVisual {
   mouseOverHyperlink?: SceneHyperlink;
 }
 
-function readPlaceholderSpec(
-  nv: XmlElement | undefined,
-): PlaceholderSpec | undefined {
+function readPlaceholderSpec(nv: XmlElement | undefined): PlaceholderSpec | undefined {
   const phEl = childNamed(childNamed(nv, "nvPr"), "ph");
   if (!phEl) return undefined;
   const spec: PlaceholderSpec = {};
@@ -401,11 +423,7 @@ function readPlaceholderSpec(
   return spec;
 }
 
-function readNonVisual(
-  el: XmlElement,
-  nvLocal: string,
-  ctx: SlideCtx,
-): NonVisual {
+function readNonVisual(el: XmlElement, nvLocal: string, ctx: SlideCtx): NonVisual {
   const nv = childNamed(el, nvLocal);
   const cNvPr = childNamed(nv, "cNvPr");
   const ph = readPlaceholderSpec(nv);
@@ -416,17 +434,9 @@ function readNonVisual(
   if (ph) info.ph = ph;
   if (cNvPr) {
     const label = info.name || info.id || el.local;
-    const hyperlink = parseHyperlink(
-      childNamed(cNvPr, "hlinkClick"),
-      ctx,
-      label,
-    );
+    const hyperlink = parseHyperlink(childNamed(cNvPr, "hlinkClick"), ctx, label);
     if (hyperlink) info.hyperlink = hyperlink;
-    const hover = parseHyperlink(
-      childNamed(cNvPr, "hlinkHover"),
-      ctx,
-      label,
-    );
+    const hover = parseHyperlink(childNamed(cNvPr, "hlinkHover"), ctx, label);
     if (hover) info.mouseOverHyperlink = hover;
   }
   return info;
@@ -515,18 +525,14 @@ function resolvePhChain(
   master: MasterData | undefined,
 ): PhChain {
   if (!ph) return {};
-  const layoutPh = layout
-    ? matchPlaceholder(layout.placeholders, ph)
-    : undefined;
+  const layoutPh = layout ? matchPlaceholder(layout.placeholders, ph) : undefined;
   const query: PlaceholderSpec = layoutPh
     ? {
         type: layoutPh.ph.type ?? ph.type,
         idx: layoutPh.ph.idx ?? ph.idx,
       }
     : ph;
-  const masterPh = master
-    ? matchPlaceholder(master.placeholders, query)
-    : undefined;
+  const masterPh = master ? matchPlaceholder(master.placeholders, query) : undefined;
   const result: PhChain = {};
   if (layoutPh) result.layoutPh = layoutPh;
   if (masterPh) result.masterPh = masterPh;
@@ -573,10 +579,7 @@ function makeSpLike(sp: XmlElement): SpLike {
   };
 }
 
-function applyClrMapOverride(
-  clrMap: Record<string, string>,
-  root: XmlElement,
-): void {
+function applyClrMapOverride(clrMap: Record<string, string>, root: XmlElement): void {
   const clrMapOvr = childNamed(root, "clrMapOvr");
   if (!clrMapOvr) return;
   const override = childNamed(clrMapOvr, "overrideClrMapping");
@@ -602,7 +605,7 @@ function parseGradientFill(
     const colorEl = findColorElement(gs);
     const color = resolveColorElement(colorEl, ctx.colorCtx, placeholderColor);
     if (!color) continue;
-    let position = (numAttr(gs, "pos") ?? 0) / 100000;
+    let position = percentAttr(gs, "pos", ctx, "gradient stop") ?? 0;
     if (!Number.isFinite(position)) position = 0;
     position = Math.max(0, Math.min(1, position));
     stops.push({ position, color });
@@ -622,11 +625,12 @@ function parseGradientFill(
     const pct = (name: string): number => {
       const raw = attr(fillToRect, name);
       if (raw === undefined) return 0.5;
-      const trimmed = raw.trim();
-      const parsed = trimmed.endsWith("%")
-        ? Number.parseFloat(trimmed)
-        : (Number.parseFloat(trimmed) / 100000) * 100;
-      return Number.isFinite(parsed) ? parsed / 100 : 0.5;
+      const parsed = parseOoxmlPercent(raw);
+      if (parsed === undefined) {
+        warn(ctx, `invalid percentage "${raw}" on fillToRect/${name} (ignored)`);
+        return 0.5;
+      }
+      return parsed;
     };
     const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
     const left = clamp01(pct("l"));
@@ -677,11 +681,7 @@ function paintFromFillElement(
       if (warnUnsupported) {
         warn(ctx, 'unsupported fill "pattFill" (approximated as solid)');
       }
-      const fg = resolveColorContainer(
-        childNamed(el, "fgClr"),
-        ctx.colorCtx,
-        placeholderColor,
-      );
+      const fg = resolveColorContainer(childNamed(el, "fgClr"), ctx.colorCtx, placeholderColor);
       return fg ? { type: "solid", color: fg } : { type: "none" };
     }
     case "blipFill": {
@@ -702,21 +702,10 @@ function paintFromFillChildren(
   warnUnsupported: boolean,
 ): Paint | undefined {
   if (!container) return undefined;
-  for (const name of [
-    "noFill",
-    "solidFill",
-    "gradFill",
-    "pattFill",
-    "blipFill",
-  ]) {
+  for (const name of ["noFill", "solidFill", "gradFill", "pattFill", "blipFill"]) {
     const fillEl = childNamed(container, name);
     if (fillEl) {
-      return paintFromFillElement(
-        fillEl,
-        ctx,
-        placeholderColor,
-        warnUnsupported,
-      );
+      return paintFromFillElement(fillEl, ctx, placeholderColor, warnUnsupported);
     }
   }
   return undefined;
@@ -728,9 +717,7 @@ function resolveFillRef(fillRef: XmlElement, ctx: SlideCtx): Paint | undefined {
   const styleEl = ctx.theme.fillStyles[idx - 1];
   if (!styleEl) return { type: "none" };
   const phColor = resolveColorContainer(fillRef, ctx.colorCtx);
-  return (
-    paintFromFillElement(styleEl, ctx, phColor, false) ?? { type: "none" }
-  );
+  return paintFromFillElement(styleEl, ctx, phColor, false) ?? { type: "none" };
 }
 
 interface ResolvedFill {
@@ -743,10 +730,7 @@ interface ResolvedFill {
  * srcRect crop). Tiling and non-empty stretch fillRect insets are approximated
  * as a full-box stretch and reported as warnings.
  */
-function parseShapeBlipFill(
-  blipFill: XmlElement,
-  ctx: SlideCtx,
-): SceneImage | undefined {
+function parseShapeBlipFill(blipFill: XmlElement, ctx: SlideCtx): SceneImage | undefined {
   const blip = childNamed(blipFill, "blip");
   const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
   if (!blip || !relId) {
@@ -755,22 +739,12 @@ function parseShapeBlipFill(
   }
   const rel = ctx.relsById.get(relId);
   if (!rel) {
-    warn(
-      ctx,
-      `shape blipFill references missing relationship ${relId} (using none)`,
-    );
+    warn(ctx, `shape blipFill references missing relationship ${relId} (using none)`);
     return undefined;
   }
-  const part = ctx.pkg.resolveTarget(
-    ctx.slidePart,
-    rel.target,
-    rel.targetMode,
-  );
+  const part = ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
   if (!part) {
-    warn(
-      ctx,
-      `shape blipFill has unresolved image target ${rel.target} (using none)`,
-    );
+    warn(ctx, `shape blipFill has unresolved image target ${rel.target} (using none)`);
     return undefined;
   }
   const image: SceneImage = { part };
@@ -784,10 +758,10 @@ function parseShapeBlipFill(
   const stretch = childNamed(blipFill, "stretch");
   const fillRect = childNamed(stretch, "fillRect");
   if (fillRect) {
-    const l = numAttr(fillRect, "l") ?? 0;
-    const t = numAttr(fillRect, "t") ?? 0;
-    const r = numAttr(fillRect, "r") ?? 0;
-    const b = numAttr(fillRect, "b") ?? 0;
+    const l = percentAttr(fillRect, "l", ctx, "fillRect") ?? 0;
+    const t = percentAttr(fillRect, "t", ctx, "fillRect") ?? 0;
+    const r = percentAttr(fillRect, "r", ctx, "fillRect") ?? 0;
+    const b = percentAttr(fillRect, "b", ctx, "fillRect") ?? 0;
     if (l !== 0 || t !== 0 || r !== 0 || b !== 0) {
       warn(ctx, "shape blipFill fillRect insets approximated as stretch");
     }
@@ -795,10 +769,7 @@ function parseShapeBlipFill(
   return image;
 }
 
-function fillForChain(
-  chain: readonly SpLike[],
-  ctx: SlideCtx,
-): ResolvedFill {
+function fillForChain(chain: readonly SpLike[], ctx: SlideCtx): ResolvedFill {
   for (const entry of chain) {
     if (entry.spPr) {
       const blipFill = childNamed(entry.spPr, "blipFill");
@@ -806,12 +777,7 @@ function fillForChain(
         const image = parseShapeBlipFill(blipFill, ctx);
         return { fill: { type: "none" }, image };
       }
-      const explicit = paintFromFillChildren(
-        entry.spPr,
-        ctx,
-        undefined,
-        true,
-      );
+      const explicit = paintFromFillChildren(entry.spPr, ctx, undefined, true);
       if (explicit) return { fill: explicit };
     }
     if (entry.style) {
@@ -853,13 +819,7 @@ function dashPattern(preset: string, width: number): number[] | undefined {
   }
 }
 
-const LINE_END_TYPES = new Set<LineEndType>([
-  "triangle",
-  "stealth",
-  "diamond",
-  "oval",
-  "arrow",
-]);
+const LINE_END_TYPES = new Set<LineEndType>(["triangle", "stealth", "diamond", "oval", "arrow"]);
 
 function parseLineEndSize(value: string | undefined): LineEndSize | undefined {
   switch (value) {
@@ -872,10 +832,7 @@ function parseLineEndSize(value: string | undefined): LineEndSize | undefined {
   }
 }
 
-function parseLineEnd(
-  el: XmlElement | undefined,
-  ctx: SlideCtx,
-): LineEndStyle | undefined {
+function parseLineEnd(el: XmlElement | undefined, ctx: SlideCtx): LineEndStyle | undefined {
   if (!el) return undefined;
   const rawType = attr(el, "type");
   if (rawType === undefined || rawType === "" || rawType === "none") {
@@ -908,20 +865,11 @@ function parseLineStyle(
     const color = resolveColorContainer(ln, ctx.colorCtx, placeholderColor);
     paint = color ? { type: "solid", color } : { type: "none" };
   } else if (gradFill) {
-    paint = parseGradientFill(
-      gradFill,
-      ctx,
-      placeholderColor,
-      placeholderColor ?? BLACK,
-    );
+    paint = parseGradientFill(gradFill, ctx, placeholderColor, placeholderColor ?? BLACK);
   } else if (pattFill) {
     warn(ctx, 'unsupported fill "pattFill" on line (approximated as solid)');
     const fg =
-      resolveColorContainer(
-        childNamed(pattFill, "fgClr"),
-        ctx.colorCtx,
-        placeholderColor,
-      ) ??
+      resolveColorContainer(childNamed(pattFill, "fgClr"), ctx.colorCtx, placeholderColor) ??
       placeholderColor ??
       BLACK;
     paint = { type: "solid", color: { ...fg } };
@@ -937,10 +885,7 @@ function parseLineStyle(
   const wEmu = numAttr(ln, "w") ?? EMU_PER_PX;
   const width = Math.max(0, wEmu) * ctx.ppemu;
   const dashPreset = attr(childNamed(ln, "prstDash"), "val");
-  const dash =
-    dashPreset && dashPreset !== "solid"
-      ? dashPattern(dashPreset, width)
-      : undefined;
+  const dash = dashPreset && dashPreset !== "solid" ? dashPattern(dashPreset, width) : undefined;
 
   let cap: StrokeStyle["cap"];
   const capAttr = attr(ln, "cap");
@@ -965,10 +910,7 @@ function parseLineStyle(
   return stroke;
 }
 
-function resolveLnRef(
-  lnRef: XmlElement,
-  ctx: SlideCtx,
-): StrokeStyle | undefined {
+function resolveLnRef(lnRef: XmlElement, ctx: SlideCtx): StrokeStyle | undefined {
   const idx = numAttr(lnRef, "idx") ?? 0;
   if (idx <= 0) return undefined;
   const styleEl = ctx.theme.lineStyles[idx - 1];
@@ -982,10 +924,7 @@ interface StrokeResult {
   specified: boolean;
 }
 
-function strokeForChain(
-  chain: readonly SpLike[],
-  ctx: SlideCtx,
-): StrokeResult {
+function strokeForChain(chain: readonly SpLike[], ctx: SlideCtx): StrokeResult {
   for (const entry of chain) {
     if (entry.spPr) {
       const ln = childNamed(entry.spPr, "ln");
@@ -1112,8 +1051,8 @@ function parseAdjustments(prstGeom: XmlElement): number[] | undefined {
     if (!fmla) continue;
     const trimmed = fmla.trim();
     if (!trimmed.startsWith("val ")) continue;
-    const n = Number(trimmed.slice(4).trim());
-    if (Number.isFinite(n)) out.push(n / 100000);
+    const n = parseOoxmlNumber(trimmed.slice(4).trim());
+    if (n !== undefined) out.push(n / 100000);
   }
   return out.length > 0 ? out : undefined;
 }
@@ -1132,9 +1071,7 @@ function resolveGeometry(
         warn(ctx, `unsupported geometry "${name}"`);
       }
       const adjustments = parseAdjustments(prstGeom);
-      return adjustments
-        ? { geometry: name, adjustments }
-        : { geometry: name };
+      return adjustments ? { geometry: name, adjustments } : { geometry: name };
     }
     if (childNamed(entry.spPr, "custGeom")) {
       warn(ctx, 'unsupported geometry "custGeom"');
@@ -1171,11 +1108,7 @@ interface RunProps {
   hyperlink?: SceneHyperlink;
 }
 
-function applyRunProps(
-  target: RunProps,
-  el: XmlElement | undefined,
-  ctx: SlideCtx,
-): void {
+function applyRunProps(target: RunProps, el: XmlElement | undefined, ctx: SlideCtx): void {
   if (!el) return;
 
   const sz = numAttr(el, "sz");
@@ -1205,11 +1138,7 @@ function applyRunProps(
   }
 
   if (el.local === "rPr") {
-    const hyperlink = parseHyperlink(
-      childNamed(el, "hlinkClick"),
-      ctx,
-      "text run",
-    );
+    const hyperlink = parseHyperlink(childNamed(el, "hlinkClick"), ctx, "text run");
     if (hyperlink) target.hyperlink = hyperlink;
   }
 }
@@ -1221,20 +1150,13 @@ function resolveTypeface(typeface: string, theme: ThemeData): string {
   return trimmed !== "" ? trimmed : theme.minorFont || "Arial";
 }
 
-function finalizeRun(
-  text: string,
-  props: RunProps,
-  ctx: SlideCtx,
-): TextRun {
+function finalizeRun(text: string, props: RunProps, ctx: SlideCtx): TextRun {
   const rawSz = props.sz ?? 1800;
   let fontSize = (rawSz / 100) * PT_TO_PX * ctx.scale;
   if (!Number.isFinite(fontSize) || fontSize < 0) {
     fontSize = 18 * PT_TO_PX * ctx.scale;
   }
-  const fontFamily = resolveTypeface(
-    props.fontTypeface ?? "+mn-lt",
-    ctx.theme,
-  );
+  const fontFamily = resolveTypeface(props.fontTypeface ?? "+mn-lt", ctx.theme);
   const color = props.color ?? resolveSchemeColor("tx1", ctx.colorCtx);
   const run: TextRun = {
     text,
@@ -1266,18 +1188,14 @@ function mapAlign(value: string): TextAlign | undefined {
   }
 }
 
-function mapAnchor(value: string | undefined): TextAnchor {
-  switch (value) {
-    case "ctr":
-      return "middle";
-    case "b":
-      return "bottom";
-    case "t":
-    case "just":
-    case "dist":
-    default:
-      return "top";
+function mapAnchor(value: string | undefined, ctx?: SlideCtx, label?: string): TextAnchor {
+  if (value === undefined) return "top";
+  const mapped = mapOoxmlTextAnchor(value);
+  if (mapped !== undefined) return mapped;
+  if (ctx) {
+    warn(ctx, `unsupported text anchor "${value}"${label ? ` on ${label}` : ""} (using top)`);
   }
+  return "top";
 }
 
 interface SpacingSpec {
@@ -1286,10 +1204,7 @@ interface SpacingSpec {
   value: number;
 }
 
-function firstNumberAttr(
-  elements: readonly XmlElement[],
-  name: string,
-): number | undefined {
+function firstNumberAttr(elements: readonly XmlElement[], name: string): number | undefined {
   for (const el of elements) {
     const n = numAttr(el, name);
     if (n !== undefined) return n;
@@ -1317,17 +1232,14 @@ function resolveSpacingSpec(
     }
     const pct = childNamed(spc, "spcPct");
     if (pct) {
-      const val = numAttr(pct, "val");
-      if (val !== undefined) return { kind: "pct", value: val / 100000 };
+      const val = percentAttr(pct, "val", ctx, "spacing");
+      if (val !== undefined) return { kind: "pct", value: val };
     }
   }
   return undefined;
 }
 
-function resolveBullet(
-  ctx: SlideCtx,
-  pPrList: readonly XmlElement[],
-): TextBullet | undefined {
+function resolveBullet(ctx: SlideCtx, pPrList: readonly XmlElement[]): TextBullet | undefined {
   for (const el of pPrList) {
     if (childNamed(el, "buNone")) return undefined;
 
@@ -1411,9 +1323,9 @@ function buildParagraph(
     if (!lnSpc) continue;
     const pct = childNamed(lnSpc, "spcPct");
     if (pct) {
-      const val = numAttr(pct, "val");
+      const val = percentAttr(pct, "val", ctx, "line spacing");
       if (val !== undefined) {
-        lineSpacing = { type: "percent", value: val / 100000 };
+        lineSpacing = { type: "percent", value: val };
         break;
       }
     }
@@ -1545,8 +1457,8 @@ function resolveFontScale(bodyPrs: readonly XmlElement[]): number {
   for (const bodyPr of bodyPrs) {
     const norm = childNamed(bodyPr, "normAutofit");
     if (norm) {
-      const val = numAttr(norm, "fontScale");
-      if (val !== undefined && val > 0) return val / 100000;
+      const val = parseOoxmlPercent(attr(norm, "fontScale"));
+      if (val !== undefined && val > 0) return val;
       return 1;
     }
     if (childNamed(bodyPr, "spAutoFit") || childNamed(bodyPr, "noAutofit")) {
@@ -1575,7 +1487,7 @@ function resolveBodyProps(
   for (const bodyPr of list) {
     const a = attr(bodyPr, "anchor");
     if (a !== undefined) {
-      anchor = mapAnchor(a);
+      anchor = mapAnchor(a, ctx, "bodyPr");
       break;
     }
   }
@@ -1616,16 +1528,14 @@ function runLayout(
   ) {
     return;
   }
-  const fs =
-    Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const fs = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
   try {
-    text.layout = layoutText(
-      text.paragraphs,
-      contentWidth,
-      contentHeight,
-      ctx.measurer,
-      { wrap: text.wrap, anchor: text.anchor, fontScale: fs, clipLines: false },
-    );
+    text.layout = layoutText(text.paragraphs, contentWidth, contentHeight, ctx.measurer, {
+      wrap: text.wrap,
+      anchor: text.anchor,
+      fontScale: fs,
+      clipLines: false,
+    });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     warn(ctx, `text layout failed: ${detail}`);
@@ -1712,7 +1622,7 @@ function buildCellText(
     right: emu("marR", DEFAULT_INSET_X),
     bottom: emu("marB", DEFAULT_INSET_Y),
   };
-  const anchor = mapAnchor(attr(tcPr, "anchor"));
+  const anchor = mapAnchor(attr(tcPr, "anchor"), ctx, "table cell");
   const bodyPr = childNamed(txBody, "bodyPr");
   const wrapAttr = attr(bodyPr, "wrap");
   const wrap = wrapAttr === undefined ? true : wrapAttr !== "none";
@@ -1743,16 +1653,16 @@ function buildCellText(
 
 function parseCrop(srcRect: XmlElement | undefined): ImageCrop | undefined {
   if (!srcRect) return undefined;
-  const l = numAttr(srcRect, "l") ?? 0;
-  const t = numAttr(srcRect, "t") ?? 0;
-  const r = numAttr(srcRect, "r") ?? 0;
-  const b = numAttr(srcRect, "b") ?? 0;
+  const l = parseOoxmlPercent(attr(srcRect, "l")) ?? 0;
+  const t = parseOoxmlPercent(attr(srcRect, "t")) ?? 0;
+  const r = parseOoxmlPercent(attr(srcRect, "r")) ?? 0;
+  const b = parseOoxmlPercent(attr(srcRect, "b")) ?? 0;
   if (l === 0 && t === 0 && r === 0 && b === 0) return undefined;
   return {
-    left: l / 100000,
-    top: t / 100000,
-    right: r / 100000,
-    bottom: b / 100000,
+    left: l,
+    top: t,
+    right: r,
+    bottom: b,
   };
 }
 
@@ -1761,15 +1671,12 @@ function parseImageAlpha(blip: XmlElement | undefined): number | undefined {
   if (!blip) return undefined;
   const mod = childNamed(blip, "alphaModFix");
   if (!mod) return undefined;
-  const amt = numAttr(mod, "amt") ?? 100000;
-  const opacity = Math.max(0, Math.min(1, amt / 100000));
+  const amt = parseOoxmlPercent(attr(mod, "amt")) ?? 1;
+  const opacity = Math.max(0, Math.min(1, amt));
   return opacity < 1 ? opacity : undefined;
 }
 
-function resolveBackground(
-  root: XmlElement,
-  ctx: SlideCtx,
-): SceneBackground {
+function resolveBackground(root: XmlElement, ctx: SlideCtx): SceneBackground {
   let bg = childNamed(childNamed(root, "cSld"), "bg");
   if (!bg && ctx.layout) bg = ctx.layout.bg;
   if (!bg && ctx.master) bg = ctx.master.bg;
@@ -1788,9 +1695,7 @@ function resolveBackground(
         case "solidFill": {
           const color = resolveColorContainer(child, ctx.colorCtx);
           return {
-            fill: color
-              ? { type: "solid", color }
-              : { type: "solid", color: { ...WHITE } },
+            fill: color ? { type: "solid", color } : { type: "solid", color: { ...WHITE } },
           };
         }
         case "gradFill":
@@ -1802,11 +1707,7 @@ function resolveBackground(
           const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
           const rel = relId ? ctx.relsById.get(relId) : undefined;
           const part = rel
-            ? ctx.pkg.resolveTarget(
-                ctx.slidePart,
-                rel.target,
-                rel.targetMode,
-              )
+            ? ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode)
             : null;
           if (part) {
             const image: SceneImage = { part };
@@ -1816,21 +1717,12 @@ function resolveBackground(
             if (alpha !== undefined) image.opacity = alpha;
             return { fill: { type: "none" }, image };
           }
-          warn(
-            ctx,
-            "background image relationship not resolved (ignored)",
-          );
+          warn(ctx, "background image relationship not resolved (ignored)");
           return { fill: { type: "none" } };
         }
         case "pattFill": {
-          warn(
-            ctx,
-            'unsupported background fill "pattFill" (approximated as solid)',
-          );
-          const fg = resolveColorContainer(
-            childNamed(child, "fgClr"),
-            ctx.colorCtx,
-          );
+          warn(ctx, 'unsupported background fill "pattFill" (approximated as solid)');
+          const fg = resolveColorContainer(childNamed(child, "fgClr"), ctx.colorCtx);
           return { fill: fg ? { type: "solid", color: fg } : { type: "none" } };
         }
         default:
@@ -1870,10 +1762,7 @@ function parsePpActionUri(action: string): {
 } {
   const trimmed = action.trim();
   const prefix = "ppaction://";
-  if (
-    trimmed.length < prefix.length ||
-    trimmed.slice(0, prefix.length).toLowerCase() !== prefix
-  ) {
+  if (trimmed.length < prefix.length || trimmed.slice(0, prefix.length).toLowerCase() !== prefix) {
     return { kind: "other" };
   }
   const body = trimmed.slice(prefix.length);
@@ -1883,9 +1772,7 @@ function parsePpActionUri(action: string): {
   if (name === "hlinksldjump") return { kind: "sldjump" };
   if (name === "hlinkshowjump") {
     const jump = queryParam(query, "jump");
-    return jump === undefined
-      ? { kind: "showjump" }
-      : { kind: "showjump", jump };
+    return jump === undefined ? { kind: "showjump" } : { kind: "showjump", jump };
   }
   return { kind: "other" };
 }
@@ -1969,15 +1856,9 @@ function parseHyperlink(
   if (!el) return undefined;
   const link: SceneHyperlink = {};
   const relIdRaw = attrNS(el, "id");
-  const relId =
-    relIdRaw !== undefined && relIdRaw.trim() !== ""
-      ? relIdRaw.trim()
-      : undefined;
+  const relId = relIdRaw !== undefined && relIdRaw.trim() !== "" ? relIdRaw.trim() : undefined;
   const actionRaw = attr(el, "action");
-  const action =
-    actionRaw !== undefined && actionRaw.trim() !== ""
-      ? actionRaw.trim()
-      : undefined;
+  const action = actionRaw !== undefined && actionRaw.trim() !== "" ? actionRaw.trim() : undefined;
   const tooltip = attr(el, "tooltip");
   if (tooltip !== undefined && tooltip !== "") link.tooltip = tooltip;
   if (action !== undefined) link.action = action;
@@ -1993,20 +1874,14 @@ function parseHyperlink(
         link.url = rel.target;
       } else if (
         action === undefined &&
-        rel.type.endsWith("/hyperlink") &&
+        isRelationshipType(rel.type, "hyperlink") &&
         /^[a-z][a-z0-9+.-]*:/i.test(rel.target)
       ) {
         // Tolerate hyperlink relationships that omit TargetMode="External".
         link.url = rel.target;
-      } else if (action === undefined && rel.type.endsWith("/slide")) {
-        const resolved = ctx.pkg.resolveTarget(
-          ctx.slidePart,
-          rel.target,
-          rel.targetMode,
-        );
-        const slideIndex = resolved
-          ? ctx.slideIndexByPart.get(resolved.toLowerCase())
-          : undefined;
+      } else if (action === undefined && isRelationshipType(rel.type, "slide")) {
+        const resolved = ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
+        const slideIndex = resolved ? ctx.slideIndexByPart.get(resolved.toLowerCase()) : undefined;
         if (slideIndex !== undefined) link.slideIndex = slideIndex;
       }
     }
@@ -2027,8 +1902,7 @@ function parseHyperlink(
 }
 
 /** Official PowerPoint 2010 extension namespace (p14). */
-const P14_NAMESPACE =
-  "http://schemas.microsoft.com/office/powerpoint/2010/main";
+const P14_NAMESPACE = "http://schemas.microsoft.com/office/powerpoint/2010/main";
 
 interface SlideTransitionMatch {
   el: XmlElement;
@@ -2036,9 +1910,7 @@ interface SlideTransitionMatch {
   namespaces: XmlNamespaceScope;
 }
 
-function findSlideTransition(
-  root: XmlElement,
-): SlideTransitionMatch | undefined {
+function findSlideTransition(root: XmlElement): SlideTransitionMatch | undefined {
   const direct = childNamed(root, "transition");
   if (direct) {
     return { el: direct, namespaces: [root.attrs, direct.attrs] };
@@ -2094,8 +1966,8 @@ function parseTransition(
   // vendored animation.pptx fixture) is ignored in favor of `spd`.
   const durRaw = attrWithNamespace(el, "dur", P14_NAMESPACE, namespaces);
   if (durRaw !== undefined) {
-    const dur = Number(durRaw.trim());
-    if (Number.isFinite(dur) && dur >= 0) transition.durationMs = dur;
+    const dur = parseOoxmlNumber(durRaw);
+    if (dur !== undefined && dur >= 0) transition.durationMs = dur;
   }
   if (effect) {
     const dir = attr(effect, "dir")?.trim() || attr(effect, "orient")?.trim();
@@ -2166,9 +2038,7 @@ function collectTimingElements(
   state: TimingWalkState,
 ): XmlElement[] {
   const out: XmlElement[] = [];
-  const stack: Array<{ el: XmlElement; depth: number }> = [
-    { el: root, depth: 0 },
-  ];
+  const stack: Array<{ el: XmlElement; depth: number }> = [{ el: root, depth: 0 }];
   let visited = 0;
   while (stack.length > 0) {
     const item = stack.pop();
@@ -2229,11 +2099,7 @@ function timingBehaviors(cTn: XmlElement): XmlElement[] {
       out.push(el);
       continue;
     }
-    if (
-      el.local === "cBhvr" ||
-      el.local === "stCondLst" ||
-      el.local === "endCondLst"
-    ) {
+    if (el.local === "cBhvr" || el.local === "stCondLst" || el.local === "endCondLst") {
       continue;
     }
     const children = elementChildren(el);
@@ -2247,32 +2113,19 @@ function timingBehaviors(cTn: XmlElement): XmlElement[] {
 
 function isTimingEffectNode(cTn: XmlElement): boolean {
   const nodeType = attr(cTn, "nodeType")?.trim();
-  if (
-    nodeType === "tmRoot" ||
-    nodeType === "mainSeq" ||
-    nodeType === "interactiveSeq"
-  ) {
+  if (nodeType === "tmRoot" || nodeType === "mainSeq" || nodeType === "interactiveSeq") {
     return false;
   }
   if (attr(cTn, "presetClass") !== undefined) return true;
-  if (
-    nodeType === "clickEffect" ||
-    nodeType === "withEffect" ||
-    nodeType === "afterEffect"
-  ) {
+  if (nodeType === "clickEffect" || nodeType === "withEffect" || nodeType === "afterEffect") {
     return true;
   }
   return directTimingBehaviors(cTn).length > 0;
 }
 
-function collectTimingEffects(
-  root: XmlElement,
-  state: TimingWalkState,
-): XmlElement[] {
+function collectTimingEffects(root: XmlElement, state: TimingWalkState): XmlElement[] {
   const out: XmlElement[] = [];
-  const stack: Array<{ el: XmlElement; depth: number }> = [
-    { el: root, depth: 0 },
-  ];
+  const stack: Array<{ el: XmlElement; depth: number }> = [{ el: root, depth: 0 }];
   let visited = 0;
   while (stack.length > 0) {
     const item = stack.pop();
@@ -2333,9 +2186,7 @@ function findTimingSpid(el: XmlElement): string | undefined {
 }
 
 function findFirstCtn(el: XmlElement): XmlElement | undefined {
-  const stack: Array<{ el: XmlElement; depth: number }> = [
-    { el, depth: 0 },
-  ];
+  const stack: Array<{ el: XmlElement; depth: number }> = [{ el, depth: 0 }];
   let visited = 0;
   while (stack.length > 0) {
     const item = stack.pop();
@@ -2364,8 +2215,8 @@ function readTimingCondition(cTn: XmlElement): TimingCondition {
       if (delayRaw === "indefinite") {
         condition.indefinite = true;
       } else if (condition.delayMs === undefined) {
-        const delay = Number(delayRaw);
-        if (Number.isFinite(delay) && delay >= 0) condition.delayMs = delay;
+        const delay = parseOoxmlNumber(delayRaw);
+        if (delay !== undefined && delay >= 0) condition.delayMs = delay;
       }
     }
     if (condition.targetNodeId === undefined) {
@@ -2377,9 +2228,7 @@ function readTimingCondition(cTn: XmlElement): TimingCondition {
   return condition;
 }
 
-function triggerFromNodeType(
-  nodeType: string | undefined,
-): SceneTimingTrigger | undefined {
+function triggerFromNodeType(nodeType: string | undefined): SceneTimingTrigger | undefined {
   switch (nodeType) {
     case "clickEffect":
     case "clickPar":
@@ -2468,11 +2317,7 @@ function parseTimingEffect(
         applyPpAction(action, cmdText, undefined, ctx, "timing command");
         actions.push(action);
       }
-    } else if (
-      local === "audio" ||
-      local === "video" ||
-      local === "cMediaNode"
-    ) {
+    } else if (local === "audio" || local === "video" || local === "cMediaNode") {
       hasMedia = true;
       media.count++;
       if (spid !== undefined && !media.targets.includes(spid)) {
@@ -2482,13 +2327,10 @@ function parseTimingEffect(
   }
 
   const condition = readTimingCondition(cTn);
-  const trigger =
-    deriveTrigger(cTn, condition, fallbackTrigger) ?? fallbackTrigger;
+  const trigger = deriveTrigger(cTn, condition, fallbackTrigger) ?? fallbackTrigger;
   const presetClassRaw = attr(cTn, "presetClass")?.trim();
   const presetClass =
-    presetClassRaw !== undefined && presetClassRaw !== ""
-      ? presetClassRaw
-      : undefined;
+    presetClassRaw !== undefined && presetClassRaw !== "" ? presetClassRaw : undefined;
   const kind =
     presetClass ??
     (hasMotion
@@ -2533,11 +2375,7 @@ function parseTimingEffect(
 
 function parseSlideTiming(ctx: SlideCtx, timingEl: XmlElement): ParsedTiming {
   const walkState: TimingWalkState = { truncated: false };
-  const allCtns = collectTimingElements(
-    timingEl,
-    (el) => el.local === "cTn",
-    walkState,
-  );
+  const allCtns = collectTimingElements(timingEl, (el) => el.local === "cTn", walkState);
   const sequences = allCtns.filter((el) => {
     const nodeType = attr(el, "nodeType")?.trim();
     return nodeType === "mainSeq" || nodeType === "interactiveSeq";
@@ -2560,40 +2398,24 @@ function parseSlideTiming(ctx: SlideCtx, timingEl: XmlElement): ParsedTiming {
       const wrapperCond: TimingCondition = wrapperCtn
         ? readTimingCondition(wrapperCtn)
         : { indefinite: false };
-      let wrapperTrigger = wrapperCtn
-        ? deriveTrigger(wrapperCtn, wrapperCond)
-        : undefined;
+      let wrapperTrigger = wrapperCtn ? deriveTrigger(wrapperCtn, wrapperCond) : undefined;
       if (wrapperTrigger === undefined && sequence === "interactive") {
         wrapperTrigger = seqTrigger;
       }
       const effectCtns = collectTimingEffects(stepEl, walkState);
       if (effectCtns.length === 0) continue;
       const fallback =
-        wrapperTrigger ??
-        (sequence === "interactive" ? seqTrigger : undefined) ??
-        "auto";
+        wrapperTrigger ?? (sequence === "interactive" ? seqTrigger : undefined) ?? "auto";
       const stepEvent = wrapperCond.event ?? seqCond.event;
       const effects: SceneTimingEffect[] = [];
       for (const effectCtn of effectCtns) {
         if (seenEffects.has(effectCtn)) continue;
         seenEffects.add(effectCtn);
-        effects.push(
-          parseTimingEffect(
-            effectCtn,
-            fallback,
-            stepEvent,
-            ctx,
-            actions,
-            media,
-            stats,
-          ),
-        );
+        effects.push(parseTimingEffect(effectCtn, fallback, stepEvent, ctx, actions, media, stats));
       }
       if (effects.length === 0) continue;
       const stepTrigger =
-        wrapperTrigger ??
-        effects[0]?.trigger ??
-        (sequence === "interactive" ? seqTrigger : "auto");
+        wrapperTrigger ?? effects[0]?.trigger ?? (sequence === "interactive" ? seqTrigger : "auto");
       const step: SceneTimingStep = {
         trigger: stepTrigger,
         effects,
@@ -2614,15 +2436,7 @@ function parseSlideTiming(ctx: SlideCtx, timingEl: XmlElement): ParsedTiming {
   for (const effectCtn of collectTimingEffects(timingEl, walkState)) {
     if (seenEffects.has(effectCtn)) continue;
     seenEffects.add(effectCtn);
-    const effect = parseTimingEffect(
-      effectCtn,
-      "auto",
-      undefined,
-      ctx,
-      actions,
-      media,
-      stats,
-    );
+    const effect = parseTimingEffect(effectCtn, "auto", undefined, ctx, actions, media, stats);
     steps.push({
       trigger: effect.trigger ?? "auto",
       effects: [effect],
@@ -2650,11 +2464,7 @@ function parseSlideTiming(ctx: SlideCtx, timingEl: XmlElement): ParsedTiming {
 // Shape / picture / connector / table / group builders
 // ---------------------------------------------------------------------------
 
-function buildShape(
-  sp: XmlElement,
-  ctx: SlideCtx,
-  coord: CoordCtx,
-): SceneShapeNode {
+function buildShape(sp: XmlElement, ctx: SlideCtx, coord: CoordCtx): SceneShapeNode {
   const nv = readNonVisual(sp, "nvSpPr", ctx);
   const own = makeSpLike(sp);
   const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
@@ -2675,11 +2485,8 @@ function buildShape(
   if (own.txBody) {
     let masterStyle: XmlElement | undefined = ctx.master?.otherStyle;
     if (nv.ph) {
-      const type =
-        nv.ph.type ?? layoutPh?.ph.type ?? masterPh?.ph.type;
-      masterStyle = isTitleLike(type)
-        ? ctx.master?.titleStyle
-        : ctx.master?.bodyStyle;
+      const type = nv.ph.type ?? layoutPh?.ph.type ?? masterPh?.ph.type;
+      masterStyle = isTitleLike(type) ? ctx.master?.titleStyle : ctx.master?.bodyStyle;
     }
     text = buildShapeText(
       ctx,
@@ -2717,11 +2524,7 @@ function buildShape(
   return node;
 }
 
-function buildPicture(
-  pic: XmlElement,
-  ctx: SlideCtx,
-  coord: CoordCtx,
-): ScenePictureNode {
+function buildPicture(pic: XmlElement, ctx: SlideCtx, coord: CoordCtx): ScenePictureNode {
   const nv = readNonVisual(pic, "nvPicPr", ctx);
   const spPr = childNamed(pic, "spPr");
   const ownXfrm = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
@@ -2753,22 +2556,12 @@ function buildPicture(
   } else {
     const rel = ctx.relsById.get(relId);
     if (!rel) {
-      warn(
-        ctx,
-        `picture "${label}" references missing relationship ${relId}`,
-      );
+      warn(ctx, `picture "${label}" references missing relationship ${relId}`);
     } else {
-      const resolved = ctx.pkg.resolveTarget(
-        ctx.slidePart,
-        rel.target,
-        rel.targetMode,
-      );
+      const resolved = ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
       if (resolved) part = resolved;
       else {
-        warn(
-          ctx,
-          `picture "${label}" has unresolved image target ${rel.target}`,
-        );
+        warn(ctx, `picture "${label}" has unresolved image target ${rel.target}`);
       }
     }
   }
@@ -2779,9 +2572,7 @@ function buildPicture(
   const alpha = parseImageAlpha(blip);
   if (alpha !== undefined) image.opacity = alpha;
 
-  const explicitFill = spPr
-    ? paintFromFillChildren(spPr, ctx, undefined, true)
-    : undefined;
+  const explicitFill = spPr ? paintFromFillChildren(spPr, ctx, undefined, true) : undefined;
   const strokeResult = strokeForChain(chain, ctx);
 
   const node: ScenePictureNode = {
@@ -2799,11 +2590,7 @@ function buildPicture(
   return node;
 }
 
-function buildConnector(
-  el: XmlElement,
-  ctx: SlideCtx,
-  coord: CoordCtx,
-): SceneConnectorNode {
+function buildConnector(el: XmlElement, ctx: SlideCtx, coord: CoordCtx): SceneConnectorNode {
   const nv = readNonVisual(el, "nvCxnSpPr", ctx);
   const own = makeSpLike(el);
   const { layoutPh, masterPh } = resolvePhChain(nv.ph, ctx.layout, ctx.master);
@@ -2872,16 +2659,14 @@ function errorMessage(err: unknown): string {
   return newline >= 0 ? raw.slice(0, newline) : raw;
 }
 
-function relsToMap(
-  rels: readonly Relationship[],
-): Map<string, Relationship> {
+function relsToMap(rels: readonly Relationship[]): Map<string, Relationship> {
   const map = new Map<string, Relationship>();
   for (const rel of rels) map.set(rel.id, rel);
   return map;
 }
 
 function isDiagramDrawingRel(rel: Relationship): boolean {
-  return rel.type.toLowerCase().endsWith("/diagramdrawing");
+  return relationshipTypeLocalName(rel.type)?.toLowerCase() === "diagramdrawing";
 }
 
 function collectDescendants(root: XmlElement, local: string): XmlElement[] {
@@ -2913,15 +2698,9 @@ function findDescendant(root: XmlElement, local: string): XmlElement | undefined
   return undefined;
 }
 
-function allocDiagramId(
-  state: DiagramIdState,
-  preferred: string,
-  fallback: string,
-): string {
+function allocDiagramId(state: DiagramIdState, preferred: string, fallback: string): string {
   const base =
-    preferred !== ""
-      ? preferred
-      : `${fallback !== "" ? fallback : "node"}-${state.next++}`;
+    preferred !== "" ? preferred : `${fallback !== "" ? fallback : "node"}-${state.next++}`;
   let id = base;
   let suffix = 2;
   while (state.used.has(id)) {
@@ -2984,13 +2763,7 @@ function buildDiagramTextNode(
 ): SceneShapeNode | undefined {
   if (!txBodyHasText(txBody)) return undefined;
   const transform = rawToSceneTransform(txRaw, coord);
-  const text = buildShapeText(
-    ctx,
-    txBody,
-    {},
-    transform.width,
-    transform.height,
-  );
+  const text = buildShapeText(ctx, txBody, {}, transform.width, transform.height);
   const baseName = owner.name !== "" ? owner.name : owner.id;
   return {
     id: allocDiagramId(state, `${owner.id}-text`, "smartart-text"),
@@ -3028,10 +2801,7 @@ function buildDiagramPictureShape(
   }
   const relId = attrNS(blip, "embed") ?? attrNS(blip, "link");
   if (!relId) {
-    warn(
-      ctx,
-      `SmartArt picture "${label}" has no image relationship (rendered as shape)`,
-    );
+    warn(ctx, `SmartArt picture "${label}" has no image relationship (rendered as shape)`);
     return undefined;
   }
   const rel = ctx.relsById.get(relId);
@@ -3042,11 +2812,7 @@ function buildDiagramPictureShape(
     );
     return undefined;
   }
-  const resolved = ctx.pkg.resolveTarget(
-    ctx.slidePart,
-    rel.target,
-    rel.targetMode,
-  );
+  const resolved = ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
   if (!resolved) {
     warn(
       ctx,
@@ -3077,20 +2843,10 @@ function buildDiagramPictureShape(
   if (strokeResult.stroke) node.stroke = strokeResult.stroke;
 
   const out: SceneNode[] = [node];
-  const txRaw = differentTxXfrm(
-    completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))),
-    raw,
-  );
+  const txRaw = differentTxXfrm(completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))), raw);
   const textRaw = txRaw ?? raw;
   if (txBody && textRaw) {
-    const textNode = buildDiagramTextNode(
-      node,
-      txBody,
-      textRaw,
-      ctx,
-      coord,
-      state,
-    );
+    const textNode = buildDiagramTextNode(node, txBody, textRaw, ctx, coord, state);
     if (textNode) out.push(textNode);
   }
   return out;
@@ -3106,15 +2862,7 @@ function buildDiagramShape(
   const blipFill = childNamed(spPr, "blipFill");
   const txBody = childNamed(sp, "txBody");
   if (blipFill) {
-    const picture = buildDiagramPictureShape(
-      sp,
-      spPr,
-      blipFill,
-      txBody,
-      ctx,
-      coord,
-      state,
-    );
+    const picture = buildDiagramPictureShape(sp, spPr, blipFill, txBody, ctx, coord, state);
     if (picture) return picture;
   }
 
@@ -3123,20 +2871,10 @@ function buildDiagramShape(
   const out: SceneNode[] = [shape];
 
   const ownRaw = completeXfrm(parseXfrm(childNamed(spPr, "xfrm")));
-  const txRaw = differentTxXfrm(
-    completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))),
-    ownRaw,
-  );
+  const txRaw = differentTxXfrm(completeXfrm(parseXfrm(childNamed(sp, "txXfrm"))), ownRaw);
   if (txRaw && txBody && txBodyHasText(txBody)) {
     shape.text = undefined;
-    const textNode = buildDiagramTextNode(
-      shape,
-      txBody,
-      txRaw,
-      ctx,
-      coord,
-      state,
-    );
+    const textNode = buildDiagramTextNode(shape, txBody, txRaw, ctx, coord, state);
     if (textNode) out.push(textNode);
   }
   return out;
@@ -3178,10 +2916,7 @@ function buildDiagramChildren(
         break;
       }
       default:
-        warn(
-          ctx,
-          `unsupported SmartArt drawing element "${child.local}" (skipped)`,
-        );
+        warn(ctx, `unsupported SmartArt drawing element "${child.local}" (skipped)`);
         break;
     }
   }
@@ -3237,18 +2972,12 @@ function buildSmartArtFrame(
   const nv = readNonVisual(el, "nvGraphicFramePr", ctx);
   const label = nv.name || nv.id || "SmartArt";
   if (!relIds) {
-    warn(
-      ctx,
-      `SmartArt graphicFrame "${label}" is missing dgm:relIds (skipped)`,
-    );
+    warn(ctx, `SmartArt graphicFrame "${label}" is missing dgm:relIds (skipped)`);
     return undefined;
   }
   const info = ctx.diagrams.get(relIds);
   if (!info) {
-    warn(
-      ctx,
-      `SmartArt graphicFrame "${label}" drawing was not resolved (skipped)`,
-    );
+    warn(ctx, `SmartArt graphicFrame "${label}" drawing was not resolved (skipped)`);
     return undefined;
   }
   if (!info.ok) {
@@ -3314,22 +3043,12 @@ async function buildChartFrame(
   }
   const rel = ctx.relsById.get(relId);
   if (!rel) {
-    warn(
-      ctx,
-      `chart "${label}" references missing relationship ${relId} (skipped)`,
-    );
+    warn(ctx, `chart "${label}" references missing relationship ${relId} (skipped)`);
     return undefined;
   }
-  const part = ctx.pkg.resolveTarget(
-    ctx.slidePart,
-    rel.target,
-    rel.targetMode,
-  );
+  const part = ctx.pkg.resolveTarget(ctx.slidePart, rel.target, rel.targetMode);
   if (!part) {
-    warn(
-      ctx,
-      `chart "${label}" has unresolved target ${rel.target} (skipped)`,
-    );
+    warn(ctx, `chart "${label}" has unresolved target ${rel.target} (skipped)`);
     return undefined;
   }
   if (!ctx.pkg.hasPart(part)) {
@@ -3379,15 +3098,12 @@ async function buildGraphicFrame(
   const tbl = childNamed(graphicData, "tbl");
   if (!tbl) {
     const chartRef = childNamed(graphicData, "chart");
-    const isChartUri =
-      uri === undefined ||
-      uri === CHART_GRAPHIC_URI ||
-      uri.endsWith("/chart");
+    const isChartUri = uri === undefined || isChartGraphicUri(uri);
     if (chartRef && isChartUri) {
       return await buildChartFrame(el, nv, chartRef, ctx, coord);
     }
     const relIds = childNamed(graphicData, "relIds");
-    if (relIds || uri === DIAGRAM_URI) {
+    if (relIds || isDiagramGraphicUri(uri)) {
       return buildSmartArtFrame(el, ctx, coord, relIds);
     }
     warn(ctx, `unsupported graphicFrame ${uri ?? "unknown"}`);
@@ -3400,9 +3116,7 @@ async function buildGraphicFrame(
   const gridColEls = childrenNamed(tblGrid, "gridCol");
   const rowEls = childrenNamed(tbl, "tr");
 
-  let colWeights = gridColEls.map((g) =>
-    Math.max(0, numAttr(g, "w") ?? 0),
-  );
+  let colWeights = gridColEls.map((g) => Math.max(0, numAttr(g, "w") ?? 0));
   const rowWeights = rowEls.map((tr) => Math.max(0, numAttr(tr, "h") ?? 0));
 
   if (colWeights.length === 0) {
@@ -3524,9 +3238,7 @@ async function buildGraphicFrame(
           if (parsedFill) fill = parsedFill;
         }
 
-        const borderMap: Array<
-          ["left" | "right" | "top" | "bottom", string]
-        > = [
+        const borderMap: Array<["left" | "right" | "top" | "bottom", string]> = [
           ["left", "lnL"],
           ["right", "lnR"],
           ["top", "lnT"],
@@ -3574,14 +3286,11 @@ async function buildGraphicFrame(
   // tables (e.g. MAHC slides 27–29) end up shorter than the reference.
   if (ctx.measurer) {
     let grew = false;
-    const ordered = [...cells].sort(
-      (a, b) => a.rowSpan - b.rowSpan || a.row - b.row,
-    );
+    const ordered = [...cells].sort((a, b) => a.rowSpan - b.rowSpan || a.row - b.row);
     for (const cell of ordered) {
       const layout = cell.text?.layout;
       if (!cell.text || !layout) continue;
-      const needed =
-        cell.text.insets.top + layout.totalHeight + cell.text.insets.bottom;
+      const needed = cell.text.insets.top + layout.totalHeight + cell.text.insets.bottom;
       let spanTotal = 0;
       for (let r = cell.row; r < cell.row + cell.rowSpan && r < rowCount; r++) {
         spanTotal += rowHeightsPx[r] ?? 0;
@@ -3622,11 +3331,7 @@ async function buildGraphicFrame(
   return node;
 }
 
-async function buildGroup(
-  el: XmlElement,
-  ctx: SlideCtx,
-  coord: CoordCtx,
-): Promise<SceneGroupNode> {
+async function buildGroup(el: XmlElement, ctx: SlideCtx, coord: CoordCtx): Promise<SceneGroupNode> {
   const nv = readNonVisual(el, "nvGrpSpPr", ctx);
   const grpSpPr = childNamed(el, "grpSpPr");
   const raw = completeXfrm(parseXfrm(childNamed(grpSpPr, "xfrm")));
@@ -3702,10 +3407,7 @@ const NV_CONTAINER_BY_LOCAL: Record<string, string> = {
  * background panels) that PowerPoint renders beneath the slide's own shapes.
  * Placeholder definitions on those parts are style templates, not shapes.
  */
-async function buildPartArtwork(
-  part: PartData,
-  ctx: SlideCtx,
-): Promise<SceneNode[]> {
+async function buildPartArtwork(part: PartData, ctx: SlideCtx): Promise<SceneNode[]> {
   const spTree = childNamed(childNamed(part.root, "cSld"), "spTree");
   if (!spTree) return [];
   const partCtx: SlideCtx = {
@@ -3752,10 +3454,7 @@ export class SceneBuilder {
   private readonly themeCache = new Map<string, Promise<ThemeData>>();
   private readonly layoutCache = new Map<string, Promise<LayoutData>>();
   private readonly masterCache = new Map<string, Promise<MasterData>>();
-  private readonly diagramDrawingCache = new Map<
-    XmlElement,
-    DiagramDrawingInfo
-  >();
+  private readonly diagramDrawingCache = new Map<XmlElement, DiagramDrawingInfo>();
   private presInfoPromise: Promise<PresentationInfo> | undefined;
 
   constructor(presentation: Presentation, options: SceneBuildOptions = {}) {
@@ -3773,15 +3472,9 @@ export class SceneBuilder {
 
   /** Builds slide `index` (1-based). Results are cached per index. */
   buildSlide(index: number): Promise<SlideScene> {
-    if (
-      !Number.isInteger(index) ||
-      index < 1 ||
-      index > this.presentation.slideCount
-    ) {
+    if (!Number.isInteger(index) || index < 1 || index > this.presentation.slideCount) {
       return Promise.reject(
-        new RangeError(
-          `Slide index ${index} out of range 1..${this.presentation.slideCount}`,
-        ),
+        new RangeError(`Slide index ${index} out of range 1..${this.presentation.slideCount}`),
       );
     }
     let cached = this.slideCache.get(index);
@@ -3816,7 +3509,7 @@ export class SceneBuilder {
   private loadXml(part: string): Promise<XmlElement> {
     let p = this.xmlCache.get(part);
     if (!p) {
-      p = this.pkg.text(part).then((text) => parseXml(text));
+      p = this.pkg.text(part).then((text) => preprocessMce(parseXml(text)));
       this.xmlCache.set(part, p);
     }
     return p;
@@ -3835,20 +3528,12 @@ export class SceneBuilder {
   ): Promise<void> {
     const assignedSourceDrawingRels = new Set<string>();
     for (const frame of collectDescendants(root, "graphicFrame")) {
-      const graphicData = childNamed(
-        childNamed(frame, "graphic"),
-        "graphicData",
-      );
+      const graphicData = childNamed(childNamed(frame, "graphic"), "graphicData");
       const relIds = childNamed(graphicData, "relIds");
       if (!relIds || this.diagramDrawingCache.has(relIds)) continue;
       this.diagramDrawingCache.set(
         relIds,
-        await this.resolveDiagramDrawing(
-          relIds,
-          part,
-          relsById,
-          assignedSourceDrawingRels,
-        ),
+        await this.resolveDiagramDrawing(relIds, part, relsById, assignedSourceDrawingRels),
       );
     }
   }
@@ -3873,11 +3558,7 @@ export class SceneBuilder {
         error: `diagram data relationship "${dmId}" not found`,
       };
     }
-    const dataPart = this.pkg.resolveTarget(
-      sourcePart,
-      dmRel.target,
-      dmRel.targetMode,
-    );
+    const dataPart = this.pkg.resolveTarget(sourcePart, dmRel.target, dmRel.targetMode);
     if (!dataPart || !this.pkg.hasPart(dataPart)) {
       return {
         ok: false,
@@ -4009,14 +3690,10 @@ export class SceneBuilder {
         for (const rel of rels) relsById.set(rel.id, rel);
         base.relsById = relsById;
         await this.preloadDiagrams(root, part, relsById);
-        const masterRel = rels.find((r) => r.type.endsWith("/slideMaster"));
+        const masterRel = rels.find((r) => isRelationshipType(r.type, "slideMaster"));
         let masterPart: string | undefined;
         if (masterRel) {
-          const resolved = this.pkg.resolveTarget(
-            part,
-            masterRel.target,
-            masterRel.targetMode,
-          );
+          const resolved = this.pkg.resolveTarget(part, masterRel.target, masterRel.targetMode);
           if (resolved) masterPart = resolved;
         }
         return masterPart ? { ...base, masterPart } : base;
@@ -4045,14 +3722,10 @@ export class SceneBuilder {
           }
         }
         const txStyles = childNamed(root, "txStyles");
-        const themeRel = rels.find((r) => r.type.endsWith("/theme"));
+        const themeRel = rels.find((r) => isRelationshipType(r.type, "theme"));
         let themePart: string | undefined;
         if (themeRel) {
-          const resolved = this.pkg.resolveTarget(
-            part,
-            themeRel.target,
-            themeRel.targetMode,
-          );
+          const resolved = this.pkg.resolveTarget(part, themeRel.target, themeRel.targetMode);
           if (resolved) themePart = resolved;
         }
         const master: MasterData = {
@@ -4076,14 +3749,10 @@ export class SceneBuilder {
         const presPart = this.presentation.presentationPart;
         const root = await this.loadXml(presPart);
         const rels = await this.pkg.rels(presPart);
-        const themeRel = rels.find((r) => r.type.endsWith("/theme"));
+        const themeRel = rels.find((r) => isRelationshipType(r.type, "theme"));
         let themePart: string | undefined;
         if (themeRel) {
-          const resolved = this.pkg.resolveTarget(
-            presPart,
-            themeRel.target,
-            themeRel.targetMode,
-          );
+          const resolved = this.pkg.resolveTarget(presPart, themeRel.target, themeRel.targetMode);
           if (resolved) themePart = resolved;
         }
         const info: PresentationInfo = {
@@ -4118,14 +3787,10 @@ export class SceneBuilder {
     await this.preloadDiagrams(root, part, relsById);
 
     // Slide -> layout.
-    const layoutRel = rels.find((r) => r.type.endsWith("/slideLayout"));
+    const layoutRel = rels.find((r) => isRelationshipType(r.type, "slideLayout"));
     let layout: LayoutData | undefined;
     if (layoutRel) {
-      const target = this.pkg.resolveTarget(
-        part,
-        layoutRel.target,
-        layoutRel.targetMode,
-      );
+      const target = this.pkg.resolveTarget(part, layoutRel.target, layoutRel.targetMode);
       if (target && this.pkg.hasPart(target)) {
         layout = await this.loadLayout(target);
       } else {
@@ -4243,17 +3908,12 @@ export class SceneBuilder {
       nodes,
       warnings,
     };
+    scene.hidden = parseOoxmlOnOff(attr(root, "show")) === false;
     if (transition) scene.transition = transition;
     if (timing) scene.timing = timing;
     if (timeline) scene.timeline = timeline;
     if (actions.length > 0) scene.actions = actions;
-    const mediaCues = await extractMediaFromSlideParts(
-      root,
-      part,
-      relsById,
-      this.pkg,
-      localWarn,
-    );
+    const mediaCues = await extractMediaFromSlideParts(root, part, relsById, this.pkg, localWarn);
     if (mediaCues.length > 0) scene.media = mediaCues;
     return scene;
   }

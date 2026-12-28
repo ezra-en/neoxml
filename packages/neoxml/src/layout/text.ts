@@ -183,7 +183,7 @@ function takePrefixFitting(
     // The whole part does not fit; find the longest code-point prefix that does.
     const text = part.text;
     const bounds: number[] = [0];
-    for (let idx = 0; idx < text.length; ) {
+    for (let idx = 0; idx < text.length;) {
       const cp = text.codePointAt(idx)!;
       idx += cp > 0xffff ? 2 : 1;
       bounds.push(idx);
@@ -565,8 +565,7 @@ export function layoutText(
       if (metricSum > 0) {
         const normalizedAscent = normalLineHeight * (ascent / metricSum);
         const leading = lineHeight - normalLineHeight;
-        baselineOffset =
-          normalizedAscent + leading * (leading >= 0 ? 0.5 : 0.75);
+        baselineOffset = normalizedAscent + leading * (leading >= 0 ? 0.5 : 0.75);
       } else {
         baselineOffset = (lineHeight - metricSum) / 2 + ascent;
       }
@@ -610,8 +609,7 @@ export function layoutText(
             if (lineTokens[i]!.kind === "space") gapCount++;
           }
         }
-        const extra =
-          gapCount > 0 ? Math.max(0, availWidth - lineWidth) / gapCount : 0;
+        const extra = gapCount > 0 ? Math.max(0, availWidth - lineWidth) / gapCount : 0;
 
         lineStartX = lineX;
         let cursor = lineX;
@@ -626,12 +624,7 @@ export function layoutText(
             });
             cursor += r.width;
           }
-          if (
-            extra > 0 &&
-            lineTokens[i]!.kind === "space" &&
-            i > firstWord &&
-            i < lastWord
-          ) {
+          if (extra > 0 && lineTokens[i]!.kind === "space" && i > firstWord && i < lastWord) {
             cursor += extra;
           }
         }
@@ -683,8 +676,7 @@ export function layoutText(
       };
 
       if (isFirstLine && bulletText !== null && bulletStyle !== null) {
-        const bulletX =
-          indent < 0 ? Math.max(0, marginLeft + indent) : lineStartX;
+        const bulletX = indent < 0 ? Math.max(0, marginLeft + indent) : lineStartX;
         line.bullet = {
           text: bulletText,
           x: bulletX,
@@ -708,23 +700,13 @@ export function layoutText(
 
     const finalizeLine = (cause: LineCause): void => {
       // Trailing spaces (including ones at a wrap point) are not drawn.
-      while (
-        curTokens.length > 0 &&
-        curTokens[curTokens.length - 1]!.kind === "space"
-      ) {
+      while (curTokens.length > 0 && curTokens[curTokens.length - 1]!.kind === "space") {
         const dropped = curTokens.pop()!;
         curWidth -= dropped.width;
       }
       if (curWidth < 0) curWidth = 0;
 
-      const lh = emitLine(
-        curTokens,
-        lineX,
-        availWidth,
-        cause,
-        cursorY,
-        lineIndex === 0,
-      );
+      const lh = emitLine(curTokens, lineX, availWidth, cause, cursorY, lineIndex === 0);
       cursorY += lh;
       lineIndex++;
 
@@ -814,6 +796,24 @@ export function layoutText(
       line.baselineY += offset;
       for (const run of line.runs) run.baselineY += offset;
       if (line.bullet !== undefined) line.bullet.baselineY += offset;
+    }
+  }
+  // Distributed vertical anchor spreads lines across the content box with
+  // equal gaps (first line at top, last line at bottom) when they fit.
+  if (anchor === "distributed" && lines.length > 1 && totalHeight <= contentHeight + 0.01) {
+    const first = lines[0]!;
+    const last = lines[lines.length - 1]!;
+    const span = last.y + last.height - first.y;
+    const gap = Math.max(0, (contentHeight - span) / (lines.length - 1));
+    if (gap > 0) {
+      let shift = -first.y;
+      for (const line of lines) {
+        line.y += shift;
+        line.baselineY += shift;
+        for (const run of line.runs) run.baselineY += shift;
+        if (line.bullet !== undefined) line.bullet.baselineY += shift;
+        shift += gap;
+      }
     }
   }
 

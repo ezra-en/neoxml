@@ -123,9 +123,7 @@ interface PreparedEntry {
 export function writeZip(entries: readonly ZipWriteEntry[]): Uint8Array {
   const count = entries.length;
   if (count > U16_MAX) {
-    throw new Error(
-      `Cannot write ZIP: ${count} entries exceed the non-ZIP64 limit of ${U16_MAX}`,
-    );
+    throw new Error(`Cannot write ZIP: ${count} entries exceed the non-ZIP64 limit of ${U16_MAX}`);
   }
 
   const prepared: PreparedEntry[] = new Array(count);
@@ -158,6 +156,10 @@ export function writeZip(entries: readonly ZipWriteEntry[]): Uint8Array {
       );
     }
     let flags = entry.flags ?? 0;
+    // Local and central headers below always carry CRC + sizes inline, so a
+    // copied data-descriptor bit (bit 3) must be cleared to keep the output
+    // self-consistent.
+    flags &= ~0x0008;
     if (hasNonAscii(entry.name)) flags |= FLAG_UTF8;
 
     const localTotal = 30 + nameBytes.length + compressedSize;
