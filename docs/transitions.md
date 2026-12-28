@@ -11,8 +11,9 @@ asset or an export format, never the document model.
 > calibration pass 1. Applied calibration fixes + static fidelity + video exporter + player/media
 > playground are merged (627 tests). Pass 3 (2026-12-28): gamma-aware Canvas2D fade
 > (`drawFade` offscreen pixel blend), COM-calibrated speed defaults 1000/750/500 ms, and
-> checker `p14:dur` namespace root cause (parser fix pending in `scene/build.ts`).
-> Remaining: namespace-aware `p14:dur` parsing, animation auto-play offset calibration,
+> checker `p14:dur` namespace root cause, now fixed in `scene/build.ts` (parser only
+> honors `dur` whose prefix resolves to the official p14 namespace in scope).
+> Remaining: animation auto-play offset calibration,
 > WebGL2 checker COM comparison, `custGeom`/WMF/EMF/OLE/effects.
 
 ## Pipeline
@@ -272,10 +273,17 @@ Environment: PowerPoint 16.0 build 20326, Chromium 151, Bun 1.5, ffmpeg 4.2.3.
   makes PowerPoint report Duration 2.799 s and lengthens `CreateVideo` output by 1.78 s,
   confirming Checker honors valid `p14:dur`; do not special-case checker in
   `describeTransition`.
-- **Still open for fidelity:** namespace-aware `p14:dur` parsing in
-  `packages/neoxml/src/scene/build.ts` (`attrNS(el, "dur")` currently accepts any
-  namespace prefix, so `animation.pptx` still yields 2799 ms while PowerPoint uses 1.0 s);
-  animation autoplay +0.15s offset investigation; WebGL2 checker COM frame comparison;
+- **p14:dur namespace fix (follow-up applied):** `parseTransition` in
+  `packages/neoxml/src/scene/build.ts` now resolves the `dur` attribute prefix through the
+  xmlns declarations in scope (slide root → `mc:AlternateContent` → Choice/Fallback →
+  `p:transition`) with `attrWithNamespace`/`resolveNamespacePrefix` from
+  `src/xml/parse.ts`, accepting only the official
+  `http://schemas.microsoft.com/office/powerpoint/2010/main` URI. Wrong-namespace or
+  unprefixed `dur` is ignored, so `animation.pptx` leaves `durationMs` undefined and
+  `describeTransition` applies the `spd="slow"` default (1000 ms); re-binding the fixture
+  to the official namespace still yields 2799 ms, and alternate prefixes bound to the
+  official URI work.
+- **Still open for fidelity:** animation autoplay +0.15s offset investigation; WebGL2 checker COM frame comparison;
   fade early-sample residual/pFit; `custGeom` freeform geometry; WMF/EMF decoding; OLE
   frames; shadows/glow `effectLst`; blipFill tile/fillRect; unsupported preset geometries.
 
