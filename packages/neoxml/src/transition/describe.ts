@@ -12,6 +12,7 @@
  */
 
 import type { SceneTransition } from "../scene/types.ts";
+import { parseOoxmlNumber } from "../xml/datatypes.ts";
 import type { TransitionDescriptor, TransitionTier } from "./types.ts";
 
 // ---------------------------------------------------------------------------
@@ -52,13 +53,7 @@ export const TIER0_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Tier 1: vector morph / affine transforms. */
-export const TIER1_KINDS: ReadonlySet<string> = new Set([
-  "morph",
-  "flip",
-  "pan",
-  "reveal",
-  "zoom",
-]);
+export const TIER1_KINDS: ReadonlySet<string> = new Set(["morph", "flip", "pan", "reveal", "zoom"]);
 
 /** Tier 2: 3D textured quads / projected geometry. */
 export const TIER2_KINDS: ReadonlySet<string> = new Set([
@@ -204,22 +199,19 @@ export function classifyTransition(kind: string): TransitionTier {
  * a wrong-namespace `dur` (as in the vendored animation.pptx fixture, which
  * uses `.../2007/7/12/main`) is ignored and PowerPoint falls back to `spd`.
  */
-export const TRANSITION_SPEED_DURATIONS: Readonly<
-  Record<"slow" | "med" | "fast", number>
-> = Object.freeze({
-  slow: 1000,
-  med: 750,
-  fast: 500,
-});
+export const TRANSITION_SPEED_DURATIONS: Readonly<Record<"slow" | "med" | "fast", number>> =
+  Object.freeze({
+    slow: 1000,
+    med: 750,
+    fast: 500,
+  });
 
 /**
  * Maps an OOXML transition speed token to its calibrated default duration in
  * milliseconds. Trims, lower-cases, and accepts `med` / `medium`. Returns
  * `undefined` for missing or unknown tokens.
  */
-export function resolveTransitionSpeedDurationMs(
-  speed: unknown,
-): number | undefined {
+export function resolveTransitionSpeedDurationMs(speed: unknown): number | undefined {
   if (typeof speed !== "string") return undefined;
   const token = speed.trim().toLowerCase();
   if (token === "slow") return TRANSITION_SPEED_DURATIONS.slow;
@@ -243,9 +235,7 @@ export type TransitionEasing = "smoothstep" | "linear";
  */
 export function transitionEasing(kind: string): TransitionEasing {
   const normalized = normalizeTransitionKind(kind);
-  return normalized === "fade" || normalized === "push"
-    ? "smoothstep"
-    : "linear";
+  return normalized === "fade" || normalized === "push" ? "smoothstep" : "linear";
 }
 
 /**
@@ -316,15 +306,9 @@ export function fadeGammaBlendChannel(
   const p = clamp01(progress);
   if (p <= 0) return f;
   if (p >= 1) return t;
-  const g =
-    typeof gamma === "number" && Number.isFinite(gamma) && gamma > 0
-      ? gamma
-      : 1;
+  const g = typeof gamma === "number" && Number.isFinite(gamma) && gamma > 0 ? gamma : 1;
   if (g === 1) return (1 - p) * f + p * t;
-  return Math.pow(
-    (1 - p) * Math.pow(f, g) + p * Math.pow(t, g),
-    1 / g,
-  );
+  return Math.pow((1 - p) * Math.pow(f, g) + p * Math.pow(t, g), 1 / g);
 }
 
 // ---------------------------------------------------------------------------
@@ -371,9 +355,7 @@ export function describeTransition(
   if (kind === "" || kind === "none") return undefined;
 
   const raw: Record<string, string> | undefined =
-    transition.raw && typeof transition.raw === "object"
-      ? { ...transition.raw }
-      : undefined;
+    transition.raw && typeof transition.raw === "object" ? { ...transition.raw } : undefined;
 
   const descriptor: TransitionDescriptor = {
     kind,
@@ -387,15 +369,12 @@ export function describeTransition(
   // Slide XML parsing must only populate durationMs from the official p14
   // namespace; PowerPoint ignores `dur` in other namespaces (pass 3 finding).
   let explicitDuration: number | undefined;
-  if (
-    typeof transition.durationMs === "number" &&
-    Number.isFinite(transition.durationMs)
-  ) {
+  if (typeof transition.durationMs === "number" && Number.isFinite(transition.durationMs)) {
     explicitDuration = transition.durationMs;
   } else {
     const rawDur = rawAttribute(raw, "dur");
     if (rawDur !== undefined) {
-      const parsed = Number(rawDur.trim());
+      const parsed = parseOoxmlNumber(rawDur);
       if (Number.isFinite(parsed)) explicitDuration = parsed;
     }
   }
@@ -408,8 +387,7 @@ export function describeTransition(
     if (speedDurationMs !== undefined) descriptor.durationMs = speedDurationMs;
   }
   const direction =
-    (typeof transition.direction === "string" &&
-    transition.direction.trim() !== ""
+    (typeof transition.direction === "string" && transition.direction.trim() !== ""
       ? transition.direction.trim()
       : undefined) ?? rawAttribute(raw, "dir", "orient", "direction");
   if (direction !== undefined && direction !== "") {

@@ -40,13 +40,8 @@
  * - Scale `p:pt` values normalize 100000 (=100%) -> 1; rotation angles
  *   (1/60000 degree) normalize to degrees; accel/decel normalize to 0..1.
  */
-import {
-  type XmlElement,
-  attr,
-  childNamed,
-  childrenNamed,
-  textContent,
-} from "../xml/parse.ts";
+import { type XmlElement, attr, childNamed, childrenNamed, textContent } from "../xml/parse.ts";
+import { parseOoxmlNumber, parseOoxmlPercent } from "../xml/datatypes.ts";
 import type {
   AnimationKeyframe,
   AnimationTextBuild,
@@ -142,13 +137,7 @@ const MASK_EFFECT_BASES = new Set([
   "dissolve",
 ]);
 
-const COLOR_LOCALS = new Set([
-  "srgbClr",
-  "scrgbClr",
-  "schemeClr",
-  "prstClr",
-  "sysClr",
-]);
+const COLOR_LOCALS = new Set(["srgbClr", "scrgbClr", "schemeClr", "prstClr", "sysClr"]);
 
 // ---------------------------------------------------------------------------
 // Parser state
@@ -166,15 +155,12 @@ interface ParserState {
 }
 
 function warn(state: ParserState, message: string): void {
-  const full = message.startsWith("timeline: ")
-    ? message
-    : `timeline: ${message}`;
+  const full = message.startsWith("timeline: ") ? message : `timeline: ${message}`;
   if (state.warningSet.has(full)) return;
   if (state.warnings.length >= MAX_WARNINGS) {
     if (!state.warningsSuppressed) {
       state.warningsSuppressed = true;
-      state.warnings[MAX_WARNINGS - 1] =
-        "timeline: additional warnings suppressed";
+      state.warnings[MAX_WARNINGS - 1] = "timeline: additional warnings suppressed";
     }
     return;
   }
@@ -294,8 +280,7 @@ function trimmedAttr(el: XmlElement | undefined, name: string): string | undefin
 function finiteNumberAttr(el: XmlElement | undefined, name: string): number | undefined {
   const raw = trimmedAttr(el, name);
   if (raw === undefined) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : undefined;
+  return parseOoxmlNumber(raw);
 }
 
 function integerAttr(el: XmlElement | undefined, name: string): number | undefined {
@@ -333,11 +318,7 @@ function clampNumber(
   return value;
 }
 
-function findDescendant(
-  el: XmlElement,
-  local: string,
-  maxDepth: number,
-): XmlElement | undefined {
+function findDescendant(el: XmlElement, local: string, maxDepth: number): XmlElement | undefined {
   const stack: Array<{ el: XmlElement; depth: number }> = [{ el, depth: 0 }];
   let visited = 0;
   while (stack.length > 0) {
@@ -383,8 +364,8 @@ function readCondInfo(cTn: XmlElement | undefined, listName: string): CondInfo {
     if (delayRaw === "indefinite") {
       entry.delayIndefinite = true;
     } else if (delayRaw !== undefined) {
-      const n = Number(delayRaw);
-      if (Number.isFinite(n)) entry.delayMs = Math.max(0, n);
+      const n = parseOoxmlNumber(delayRaw);
+      if (n !== undefined) entry.delayMs = Math.max(0, n);
       else entry.delayMs = 0;
     } else if (evt === undefined) {
       // Missing delay with no event means "wait indefinitely".
@@ -479,9 +460,7 @@ function parseBuildList(bldLst: XmlElement, state: ParserState): void {
     }
     let kind: string;
     if (local === "bldP") {
-      kind = childNamed(el, "bldAsOne")
-        ? "all"
-        : mapBuildKind(trimmedAttr(el, "build"));
+      kind = childNamed(el, "bldAsOne") ? "all" : mapBuildKind(trimmedAttr(el, "build"));
     } else if (local === "bldGraphic") {
       kind = "graphic";
     } else if (local === "bldDgm") {
@@ -527,9 +506,7 @@ function findBuildEntry(
 // Trigger / effect context
 // ---------------------------------------------------------------------------
 
-function triggerFromNodeType(
-  nodeType: string | undefined,
-): AnimationTrigger | undefined {
+function triggerFromNodeType(nodeType: string | undefined): AnimationTrigger | undefined {
   switch (nodeType) {
     case "clickEffect":
     case "clickPar":
@@ -556,11 +533,8 @@ function mergeEffect(
   const presetSubtypeRaw = trimmedAttr(cTn, "presetSubtype");
   const grpId = trimmedAttr(cTn, "grpId");
   const hasPreset =
-    presetClass !== undefined ||
-    presetIdRaw !== undefined ||
-    presetSubtypeRaw !== undefined;
-  const isEffect =
-    (nodeType !== undefined && EFFECT_NODE_TYPES.has(nodeType)) || hasPreset;
+    presetClass !== undefined || presetIdRaw !== undefined || presetSubtypeRaw !== undefined;
+  const isEffect = (nodeType !== undefined && EFFECT_NODE_TYPES.has(nodeType)) || hasPreset;
   if (!isEffect) {
     if (grpId !== undefined && grpId !== parent?.grpId) {
       return { ...(parent ?? {}), grpId };
@@ -572,8 +546,7 @@ function mergeEffect(
   if (cls !== undefined) preset.class = cls;
   const id = integerAttr(cTn, "presetID") ?? parent?.preset?.id;
   if (id !== undefined) preset.id = id;
-  const subtype =
-    integerAttr(cTn, "presetSubtype") ?? parent?.preset?.subtype;
+  const subtype = integerAttr(cTn, "presetSubtype") ?? parent?.preset?.subtype;
   if (subtype !== undefined) preset.subtype = subtype;
   const nt = nodeType ?? parent?.preset?.nodeType;
   if (nt !== undefined) preset.nodeType = nt;
@@ -599,29 +572,29 @@ function readInheritedTiming(
   const t: InheritedTiming = { ...(parent ?? {}) };
   const accelRaw = trimmedAttr(cTn, "accel");
   if (accelRaw !== undefined) {
-    const n = Number(accelRaw);
-    if (Number.isFinite(n)) t.accel = Math.max(0, Math.min(1, n / 100000));
+    const n = parseOoxmlPercent(accelRaw);
+    if (n !== undefined) t.accel = Math.max(0, Math.min(1, n));
   }
   const decelRaw = trimmedAttr(cTn, "decel");
   if (decelRaw !== undefined) {
-    const n = Number(decelRaw);
-    if (Number.isFinite(n)) t.decel = Math.max(0, Math.min(1, n / 100000));
+    const n = parseOoxmlPercent(decelRaw);
+    if (n !== undefined) t.decel = Math.max(0, Math.min(1, n));
   }
   const repeatRaw = trimmedAttr(cTn, "repeatCount");
   if (repeatRaw !== undefined) {
     if (repeatRaw === "indefinite") {
       t.repeatCount = "indefinite";
     } else {
-      const n = Number(repeatRaw);
-      if (Number.isFinite(n) && n > 0) {
+      const n = parseOoxmlNumber(repeatRaw);
+      if (n !== undefined && n > 0) {
         t.repeatCount = n >= REPEAT_UNTIL_END_SENTINEL ? "indefinite" : n;
       }
     }
   }
   const repeatDurRaw = trimmedAttr(cTn, "repeatDur");
   if (repeatDurRaw !== undefined && repeatDurRaw !== "indefinite") {
-    const n = Number(repeatDurRaw);
-    if (Number.isFinite(n) && n >= 0) {
+    const n = parseOoxmlNumber(repeatDurRaw);
+    if (n !== undefined && n >= 0) {
       t.repeatDurMs = Math.min(n, MAX_DURATION_MS);
     }
   }
@@ -655,8 +628,7 @@ function isEffectElement(el: XmlElement): boolean {
   const nodeType = trimmedAttr(cTn, "nodeType");
   if (nodeType !== undefined && EFFECT_NODE_TYPES.has(nodeType)) return true;
   return (
-    trimmedAttr(cTn, "presetClass") !== undefined ||
-    trimmedAttr(cTn, "presetID") !== undefined
+    trimmedAttr(cTn, "presetClass") !== undefined || trimmedAttr(cTn, "presetID") !== undefined
   );
 }
 
@@ -675,11 +647,7 @@ function classifyMainStep(el: XmlElement): "auto" | "click" | "interactive" {
     return "auto";
   }
   const info = readCondInfo(cTn, "stCondLst");
-  if (
-    info.conds.some(
-      (c) => c.evt !== undefined && CLICK_EVENTS.has(c.evt),
-    )
-  ) {
+  if (info.conds.some((c) => c.evt !== undefined && CLICK_EVENTS.has(c.evt))) {
     return "click";
   }
   if (!info.hasIndefinite) return "auto";
@@ -692,11 +660,7 @@ function stepTriggerNodeId(el: XmlElement): string | undefined {
   if (!cTn) return undefined;
   const info = readCondInfo(cTn, "stCondLst");
   for (const cond of info.conds) {
-    if (
-      cond.evt !== undefined &&
-      CLICK_EVENTS.has(cond.evt) &&
-      cond.targetNodeId !== undefined
-    ) {
+    if (cond.evt !== undefined && CLICK_EVENTS.has(cond.evt) && cond.targetNodeId !== undefined) {
       return cond.targetNodeId;
     }
   }
@@ -728,28 +692,16 @@ function readBehaviorTiming(
     const info = readCondInfo(cTn, "stCondLst");
     if (info.delayMs !== undefined) {
       delayPresent = true;
-      delayMs = clampNumber(
-        info.delayMs,
-        0,
-        MAX_DURATION_MS,
-        state,
-        `${label} delay`,
-      );
+      delayMs = clampNumber(info.delayMs, 0, MAX_DURATION_MS, state, `${label} delay`);
     }
     const durRaw = trimmedAttr(cTn, "dur");
     if (durRaw !== undefined) {
       if (durRaw === "indefinite") {
         durationMs = 0;
       } else {
-        const n = Number(durRaw);
-        if (Number.isFinite(n) && n >= 0) {
-          durationMs = clampNumber(
-            n,
-            0,
-            MAX_DURATION_MS,
-            state,
-            `${label} dur`,
-          );
+        const n = parseOoxmlNumber(durRaw);
+        if (n !== undefined && n >= 0) {
+          durationMs = clampNumber(n, 0, MAX_DURATION_MS, state, `${label} dur`);
         } else {
           warn(state, `invalid dur "${durRaw}" on ${label}`);
         }
@@ -757,13 +709,7 @@ function readBehaviorTiming(
     } else {
       const endInfo = readCondInfo(cTn, "endCondLst");
       if (endInfo.delayMs !== undefined && endInfo.delayMs > 0) {
-        durationMs = clampNumber(
-          endInfo.delayMs,
-          0,
-          MAX_DURATION_MS,
-          state,
-          `${label} end delay`,
-        );
+        durationMs = clampNumber(endInfo.delayMs, 0, MAX_DURATION_MS, state, `${label} end delay`);
       }
     }
 
@@ -772,8 +718,8 @@ function readBehaviorTiming(
       if (repeatRaw === "indefinite") {
         repeatCount = "indefinite";
       } else {
-        const n = Number(repeatRaw);
-        if (Number.isFinite(n) && n > 0) {
+        const n = parseOoxmlNumber(repeatRaw);
+        if (n !== undefined && n > 0) {
           repeatCount = n >= REPEAT_UNTIL_END_SENTINEL ? "indefinite" : n;
         } else {
           warn(state, `invalid repeatCount "${repeatRaw}" on ${label}`);
@@ -784,15 +730,9 @@ function readBehaviorTiming(
     }
     const repeatDurRaw = trimmedAttr(cTn, "repeatDur");
     if (repeatDurRaw !== undefined && repeatDurRaw !== "indefinite") {
-      const n = Number(repeatDurRaw);
-      if (Number.isFinite(n) && n >= 0) {
-        repeatDurMs = clampNumber(
-          n,
-          0,
-          MAX_DURATION_MS,
-          state,
-          `${label} repeatDur`,
-        );
+      const n = parseOoxmlNumber(repeatDurRaw);
+      if (n !== undefined && n >= 0) {
+        repeatDurMs = clampNumber(n, 0, MAX_DURATION_MS, state, `${label} repeatDur`);
       } else {
         warn(state, `invalid repeatDur "${repeatDurRaw}" on ${label}`);
       }
@@ -806,12 +746,8 @@ function readBehaviorTiming(
     } else if (inherited?.autoReverse !== undefined) {
       autoReverse = inherited.autoReverse;
     }
-    accel =
-      parseFixedFraction(trimmedAttr(cTn, "accel"), state, label) ??
-      inherited?.accel;
-    decel =
-      parseFixedFraction(trimmedAttr(cTn, "decel"), state, label) ??
-      inherited?.decel;
+    accel = parseFixedFraction(trimmedAttr(cTn, "accel"), state, label) ?? inherited?.accel;
+    decel = parseFixedFraction(trimmedAttr(cTn, "decel"), state, label) ?? inherited?.decel;
     fill = trimmedAttr(cTn, "fill") ?? inherited?.fill;
     restart = trimmedAttr(cTn, "restart") ?? inherited?.restart;
   } else if (inherited) {
@@ -853,12 +789,11 @@ function parseFixedFraction(
   label: string,
 ): number | undefined {
   if (raw === undefined) return undefined;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) {
+  const f = parseOoxmlPercent(raw);
+  if (f === undefined) {
     warn(state, `invalid percentage "${raw}" on ${label}`);
     return undefined;
   }
-  const f = n / 100000;
   if (f < 0 || f > 1) {
     warn(state, `percentage "${raw}" clamped to 0..1 on ${label}`);
     return Math.max(0, Math.min(1, f));
@@ -885,19 +820,13 @@ function computeEffectiveDuration(
   if (repeatDurMs !== undefined) total = Math.min(total, repeatDurMs);
   if (!Number.isFinite(total)) total = MAX_EFFECTIVE_TRACK_MS;
   if (total > MAX_EFFECTIVE_TRACK_MS) {
-    warn(
-      state,
-      `effective duration clamped to ${MAX_EFFECTIVE_TRACK_MS} ms`,
-    );
+    warn(state, `effective duration clamped to ${MAX_EFFECTIVE_TRACK_MS} ms`);
     total = MAX_EFFECTIVE_TRACK_MS;
   }
   return Math.max(0, total);
 }
 
-function applyTimingFields(
-  track: AnimationTrack,
-  timing: BehaviorTiming,
-): void {
+function applyTimingFields(track: AnimationTrack, timing: BehaviorTiming): void {
   if (timing.delayPresent || timing.delayMs > 0) {
     track.delayMs = roundMs(timing.delayMs);
   }
@@ -922,14 +851,14 @@ function parseTypedValue(container: XmlElement | undefined): AnimationValue | un
     case "fltVal": {
       const val = trimmedAttr(child, "val");
       if (val === undefined) return undefined;
-      const n = Number(val);
-      return Number.isFinite(n) ? n : undefined;
+      const n = parseOoxmlNumber(val);
+      return n;
     }
     case "intVal": {
       const val = trimmedAttr(child, "val");
       if (val === undefined) return undefined;
-      const n = Number(val);
-      return Number.isFinite(n) ? Math.trunc(n) : undefined;
+      const n = parseOoxmlNumber(val);
+      return n === undefined ? undefined : Math.trunc(n);
     }
     case "boolVal": {
       const raw = trimmedAttr(child, "val");
@@ -970,8 +899,8 @@ function parseTavLst(
       warn(state, 'p:tav tm="indefinite" ignored');
       continue;
     }
-    const tm = Number(tmRaw);
-    if (!Number.isFinite(tm)) {
+    const tm = parseOoxmlNumber(tmRaw);
+    if (tm === undefined) {
       warn(state, `invalid p:tav tm "${tmRaw}"`);
       continue;
     }
@@ -999,15 +928,12 @@ function parseTavLst(
 
 function parseAlpha(el: XmlElement): number | undefined {
   const alpha = childNamed(el, "alpha");
-  const val = finiteNumberAttr(alpha, "val");
+  const val = parseOoxmlPercent(attr(alpha, "val"));
   if (val === undefined) return undefined;
-  return Math.max(0, Math.min(1, val / 100000));
+  return Math.max(0, Math.min(1, val));
 }
 
-function parseSrgbHex(
-  hex: string,
-  alpha = 1,
-): [number, number, number, number] | undefined {
+function parseSrgbHex(hex: string, alpha = 1): [number, number, number, number] | undefined {
   const h = hex.trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{6}$/.test(h)) {
     return [
@@ -1039,14 +965,13 @@ function parseColorElement(el: XmlElement): AnimationValue | undefined {
       return parseSrgbHex(val, parseAlpha(el) ?? 1);
     }
     case "scrgbClr": {
-      const r = finiteNumberAttr(el, "r");
-      const g = finiteNumberAttr(el, "g");
-      const b = finiteNumberAttr(el, "b");
+      const r = parseOoxmlPercent(attr(el, "r"));
+      const g = parseOoxmlPercent(attr(el, "g"));
+      const b = parseOoxmlPercent(attr(el, "b"));
       if (r === undefined || g === undefined || b === undefined) {
         return undefined;
       }
-      const toByte = (v: number): number =>
-        Math.max(0, Math.min(255, Math.round((v / 100000) * 255)));
+      const toByte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
       return [toByte(r), toByte(g), toByte(b), parseAlpha(el) ?? 1];
     }
     case "schemeClr": {
@@ -1087,10 +1012,10 @@ function parsePointPercent(el: XmlElement | undefined): AnimationValue | undefin
     pt = childNamed(el, "pt");
   }
   if (!pt) return undefined;
-  const x = finiteNumberAttr(pt, "x");
-  const y = finiteNumberAttr(pt, "y");
+  const x = parseOoxmlPercent(attr(pt, "x"));
+  const y = parseOoxmlPercent(attr(pt, "y"));
   if (x === undefined || y === undefined) return undefined;
-  return { x: x / 100000, y: y / 100000 };
+  return { x, y };
 }
 
 /** ST_Angle is 1/60000 degree. */
@@ -1130,16 +1055,11 @@ type PathOp =
 function tokenizePath(path: string): string[] | undefined {
   const leftovers = path.replace(/[a-zA-Z0-9.,+\-\s]/g, "");
   if (leftovers !== "") return undefined;
-  const matches = path.match(
-    /[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g,
-  );
+  const matches = path.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
   return matches ?? [];
 }
 
-function parsePathOps(
-  tokens: string[],
-  state: ParserState,
-): PathOp[] | undefined {
+function parsePathOps(tokens: string[], state: ParserState): PathOp[] | undefined {
   const ops: PathOp[] = [];
   let i = 0;
   let cmd: string | undefined;
@@ -1183,8 +1103,8 @@ function parsePathOps(
         warn(state, "animMotion path has missing coordinates");
         return undefined;
       }
-      const n = Number(t);
-      if (!Number.isFinite(n)) {
+      const n = parseOoxmlNumber(t);
+      if (n === undefined) {
         warn(state, `invalid animMotion path number "${t}"`);
         return undefined;
       }
@@ -1242,11 +1162,7 @@ function samplePath(
   let truncated = false;
   const pushSample = (x: number, y: number): void => {
     const last = samples[samples.length - 1];
-    if (
-      last &&
-      Math.abs(last.x - x) < 1e-12 &&
-      Math.abs(last.y - y) < 1e-12
-    ) {
+    if (last && Math.abs(last.x - x) < 1e-12 && Math.abs(last.y - y) < 1e-12) {
       return;
     }
     if (samples.length >= MAX_MOTION_POINTS) {
@@ -1281,16 +1197,8 @@ function samplePath(
         const mt = 1 - t;
         const mt2 = mt * mt;
         const t2 = t * t;
-        const px =
-          mt2 * mt * x0 +
-          3 * mt2 * t * op.x1 +
-          3 * mt * t2 * op.x2 +
-          t2 * t * op.x;
-        const py =
-          mt2 * mt * y0 +
-          3 * mt2 * t * op.y1 +
-          3 * mt * t2 * op.y2 +
-          t2 * t * op.y;
+        const px = mt2 * mt * x0 + 3 * mt2 * t * op.x1 + 3 * mt * t2 * op.x2 + t2 * t * op.x;
+        const py = mt2 * mt * y0 + 3 * mt2 * t * op.y1 + 3 * mt * t2 * op.y2 + t2 * t * op.y;
         pushSample(px, py);
       }
       curX = op.x;
@@ -1382,24 +1290,15 @@ function classifyAnimEffect(
     return { kind: "unknown" };
   }
   const open = filter.indexOf("(");
-  const base = (open === -1 ? filter : filter.slice(0, open))
-    .trim()
-    .toLowerCase();
+  const base = (open === -1 ? filter : filter.slice(0, open)).trim().toLowerCase();
   let direction: string | undefined;
   if (open !== -1) {
     const close = filter.lastIndexOf(")");
-    direction = (
-      close > open ? filter.slice(open + 1, close) : filter.slice(open + 1)
-    ).trim();
+    direction = (close > open ? filter.slice(open + 1, close) : filter.slice(open + 1)).trim();
     if (direction === "") direction = undefined;
   }
   if (base === "fade") return { kind: "fade", direction };
-  if (
-    base === "slide" ||
-    base === "crawl" ||
-    base === "peek" ||
-    base === "stretch"
-  ) {
+  if (base === "slide" || base === "crawl" || base === "peek" || base === "stretch") {
     return { kind: "slide", direction };
   }
   if (MASK_EFFECT_BASES.has(base)) return { kind: "wipe", direction };
@@ -1425,12 +1324,10 @@ function applyTextBuildAndGroup(
 ): void {
   const spid = target.nodeId;
   const effectGroup = effect?.grpId;
-  const entry =
-    spid !== undefined ? findBuildEntry(state, spid, effectGroup) : undefined;
+  const entry = spid !== undefined ? findBuildEntry(state, spid, effectGroup) : undefined;
   const groupId = effectGroup ?? entry?.grpId;
   if (groupId !== undefined) track.groupId = groupId;
-  const hasTargetRange =
-    target.paragraphStart !== undefined || target.paragraphEnd !== undefined;
+  const hasTargetRange = target.paragraphStart !== undefined || target.paragraphEnd !== undefined;
   if (!entry && !hasTargetRange) return;
   const paragraphStart = target.paragraphStart ?? entry?.paragraphStart;
   const paragraphEnd = target.paragraphEnd ?? entry?.paragraphEnd;
@@ -1451,12 +1348,7 @@ function interpretBehavior(el: XmlElement, env: WalkEnv): number {
   const cTn = childNamed(cBhvr, "cTn") ?? childNamed(el, "cTn");
   if (!cBhvr) warn(state, `p:${el.local} has no p:cBhvr`);
   const effect = mergeEffect(env.effect, cTn);
-  const timing = readBehaviorTiming(
-    cTn,
-    state,
-    `p:${el.local}`,
-    effect?.timing,
-  );
+  const timing = readBehaviorTiming(cTn, state, `p:${el.local}`, effect?.timing);
   const target = parseTarget(childNamed(cBhvr, "tgtEl"));
   const attrNames = readAttrNames(cBhvr);
   const trigger = resolveTrackTrigger(effect, env.stepTrigger);
@@ -1492,11 +1384,7 @@ function interpretBehavior(el: XmlElement, env: WalkEnv): number {
     }
     case "anim": {
       track.kind = "attr";
-      const keyframes = parseTavLst(
-        childNamed(el, "tavLst"),
-        timing.durationMs,
-        state,
-      );
+      const keyframes = parseTavLst(childNamed(el, "tavLst"), timing.durationMs, state);
       if (keyframes.length > 0) {
         track.keyframes = keyframes;
       } else {
@@ -1557,11 +1445,7 @@ function interpretBehavior(el: XmlElement, env: WalkEnv): number {
       if (to !== undefined) track.to = to;
       const by = parseColorFrom(childNamed(el, "by"));
       if (by !== undefined) track.by = by;
-      const keyframes = parseTavLst(
-        childNamed(el, "tavLst"),
-        timing.durationMs,
-        state,
-      );
+      const keyframes = parseTavLst(childNamed(el, "tavLst"), timing.durationMs, state);
       if (keyframes.length > 0) track.keyframes = keyframes;
       break;
     }
@@ -1596,18 +1480,10 @@ function interpretMedia(el: XmlElement, env: WalkEnv): number {
     warn(state, "timing tree truncated (track limit)");
     return 0;
   }
-  const nodeEl =
-    el.local === "cMediaNode"
-      ? el
-      : (childNamed(el, "cMediaNode") ?? el);
+  const nodeEl = el.local === "cMediaNode" ? el : (childNamed(el, "cMediaNode") ?? el);
   const cTn = childNamed(nodeEl, "cTn") ?? childNamed(el, "cTn");
   const effect = mergeEffect(env.effect, cTn);
-  const timing = readBehaviorTiming(
-    cTn,
-    state,
-    `p:${el.local}`,
-    effect?.timing,
-  );
+  const timing = readBehaviorTiming(cTn, state, `p:${el.local}`, effect?.timing);
   const tgtEl = childNamed(nodeEl, "tgtEl") ?? childNamed(el, "tgtEl");
   const target = parseTarget(tgtEl);
   const trigger = resolveTrackTrigger(effect, env.stepTrigger);
@@ -1733,11 +1609,8 @@ function interpretPar(el: XmlElement, env: WalkEnv): number {
     depth: env.depth + 1,
     effect: mergeEffect(env.effect, cTn),
   };
-  const childList =
-    childNamed(cTn, "childTnLst") ?? childNamed(el, "childTnLst");
-  const dur = childList
-    ? interpretParallel(elementChildren(childList), childEnv)
-    : 0;
+  const childList = childNamed(cTn, "childTnLst") ?? childNamed(el, "childTnLst");
+  const dur = childList ? interpretParallel(elementChildren(childList), childEnv) : 0;
   const sub = childNamed(cTn, "subTnLst") ?? childNamed(el, "subTnLst");
   if (sub) interpretSubTnLst(sub, childEnv);
   return delay + dur;
@@ -1753,8 +1626,7 @@ function interpretSeq(el: XmlElement, env: WalkEnv): number {
     depth: env.depth + 1,
     effect: mergeEffect(env.effect, cTn),
   };
-  const childList =
-    childNamed(cTn, "childTnLst") ?? childNamed(el, "childTnLst");
+  const childList = childNamed(cTn, "childTnLst") ?? childNamed(el, "childTnLst");
   let cursor = 0;
   if (childList) {
     for (const child of elementChildren(childList)) {
@@ -1832,9 +1704,7 @@ function findTimingSequences(
 ): { main: SeqRef[]; interactive: SeqRef[] } {
   const main: SeqRef[] = [];
   const interactive: SeqRef[] = [];
-  const stack: Array<{ el: XmlElement; depth: number }> = [
-    { el: tnLst, depth: 0 },
-  ];
+  const stack: Array<{ el: XmlElement; depth: number }> = [{ el: tnLst, depth: 0 }];
   let visited = 0;
   while (stack.length > 0) {
     const item = stack.pop();
@@ -1882,10 +1752,7 @@ function emptyTimeline(slideIndex: number, warnings: string[] = []): SlideTimeli
   };
 }
 
-function parseSlideTimelineInternal(
-  root: XmlElement,
-  slideIndex: number,
-): SlideTimeline {
+function parseSlideTimelineInternal(root: XmlElement, slideIndex: number): SlideTimeline {
   const state: ParserState = {
     warnings: [],
     warningSet: new Set(),
@@ -1909,10 +1776,7 @@ function parseSlideTimelineInternal(
       (c) => c.local !== "bldLst" && c.local !== "extLst",
     );
     if (unexpected.length > 0) {
-      warn(
-        state,
-        `timing element has no tnLst (ignored p:${unexpected[0]?.local})`,
-      );
+      warn(state, `timing element has no tnLst (ignored p:${unexpected[0]?.local})`);
     }
     return emptyTimeline(slideIndex, state.warnings);
   }
@@ -1942,13 +1806,11 @@ function parseSlideTimelineInternal(
 
   // Main sequence click/auto groups, chained sequentially.
   for (const ref of seqs.main) {
-    const childList =
-      childNamed(ref.cTn, "childTnLst") ?? childNamed(ref.el, "childTnLst");
+    const childList = childNamed(ref.cTn, "childTnLst") ?? childNamed(ref.el, "childTnLst");
     if (!childList) continue;
     for (const groupEl of elementChildren(childList)) {
       const trigger = classifyMainStep(groupEl);
-      const triggerNodeId =
-        trigger === "click" ? stepTriggerNodeId(groupEl) : undefined;
+      const triggerNodeId = trigger === "click" ? stepTriggerNodeId(groupEl) : undefined;
       const collector: PendingTrack[] = [];
       const env: WalkEnv = {
         state,
@@ -1990,11 +1852,7 @@ function parseSlideTimelineInternal(
     const info = readCondInfo(ref.cTn, "stCondLst");
     let triggerNodeId: string | undefined;
     for (const cond of info.conds) {
-      if (
-        cond.evt !== undefined &&
-        CLICK_EVENTS.has(cond.evt) &&
-        cond.targetNodeId !== undefined
-      ) {
+      if (cond.evt !== undefined && CLICK_EVENTS.has(cond.evt) && cond.targetNodeId !== undefined) {
         triggerNodeId = cond.targetNodeId;
         break;
       }
@@ -2009,8 +1867,7 @@ function parseSlideTimelineInternal(
       stepTrigger: "interactive",
       skip,
     };
-    const childList =
-      childNamed(ref.cTn, "childTnLst") ?? childNamed(ref.el, "childTnLst");
+    const childList = childNamed(ref.cTn, "childTnLst") ?? childNamed(ref.el, "childTnLst");
     if (childList) {
       interpretParallel(elementChildren(childList), env);
     }

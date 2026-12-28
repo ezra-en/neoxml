@@ -45,12 +45,7 @@ export type Paint =
     };
 
 /** OOXML line-end decoration preset (a:headEnd / a:tailEnd type). */
-export type LineEndType =
-  | "triangle"
-  | "stealth"
-  | "diamond"
-  | "oval"
-  | "arrow";
+export type LineEndType = "triangle" | "stealth" | "diamond" | "oval" | "arrow";
 
 /** Relative arrowhead size preset (sm | med | lg); default med. */
 export type LineEndSize = "sm" | "med" | "lg";
@@ -78,7 +73,7 @@ export interface StrokeStyle {
 }
 
 export type TextAlign = "left" | "center" | "right" | "justify";
-export type TextAnchor = "top" | "middle" | "bottom";
+export type TextAnchor = "top" | "middle" | "bottom" | "distributed";
 
 export interface FontSpec {
   /** px */
@@ -150,9 +145,7 @@ export interface TextParagraph {
    * Resolved line spacing. percent: multiplier where 1 = 100% (OOXML
    * spcPct 100000); points: already converted to px.
    */
-  lineSpacing?:
-    | { type: "percent"; value: number }
-    | { type: "points"; value: number };
+  lineSpacing?: { type: "percent"; value: number } | { type: "points"; value: number };
   /** px */
   spaceBefore: number;
   /** px */
@@ -261,13 +254,7 @@ export interface SceneTransform {
   flipV: boolean;
 }
 
-export type SceneNodeKind =
-  | "shape"
-  | "connector"
-  | "picture"
-  | "table"
-  | "chart"
-  | "group";
+export type SceneNodeKind = "shape" | "connector" | "picture" | "table" | "chart" | "group";
 
 export interface SceneNodeBase {
   id: string;
@@ -345,27 +332,11 @@ export interface SceneTableNode extends SceneNodeBase {
   table: SceneTable;
 }
 
-export type SceneChartType =
-  | "bar"
-  | "column"
-  | "line"
-  | "area"
-  | "pie"
-  | "doughnut"
-  | "scatter";
+export type SceneChartType = "bar" | "column" | "line" | "area" | "pie" | "doughnut" | "scatter";
 
-export type SceneChartGrouping =
-  | "clustered"
-  | "stacked"
-  | "percentStacked"
-  | "standard";
+export type SceneChartGrouping = "clustered" | "stacked" | "percentStacked" | "standard";
 
-export type SceneChartLegendPosition =
-  | "top"
-  | "right"
-  | "bottom"
-  | "left"
-  | "topRight";
+export type SceneChartLegendPosition = "top" | "right" | "bottom" | "left" | "topRight";
 
 export interface SceneChartLegend {
   position: SceneChartLegendPosition;
@@ -541,6 +512,8 @@ export interface SceneSlideAction extends SceneHyperlink {
 export interface SlideScene {
   /** 1-based slide index. */
   index: number;
+  /** True when the slide is marked hidden (`p:sld/@show="0"|"false"`). */
+  hidden?: boolean;
   /** px at the build scale. */
   width: number;
   height: number;

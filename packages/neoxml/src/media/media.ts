@@ -7,7 +7,8 @@
  * No DOM APIs are used here.
  */
 import type { Presentation } from "../model/presentation.ts";
-import type { OpcPackage, Relationship } from "../opc/package.ts";
+import { type OpcPackage, type Relationship, relationshipTypeLocalName } from "../opc/package.ts";
+import { parseOoxmlNumber, parseOoxmlPercent } from "../xml/datatypes.ts";
 import {
   type XmlElement,
   attr,
@@ -156,9 +157,8 @@ function fallbackContentType(part: string): string | undefined {
   return ext ? EXTENSION_CONTENT_TYPES[ext] : undefined;
 }
 
-function relTypeLocal(type: string): string {
-  const slash = type.lastIndexOf("/");
-  return (slash >= 0 ? type.slice(slash + 1) : type).trim().toLowerCase();
+function relTypeLocal(type: string): string | undefined {
+  return relationshipTypeLocalName(type)?.toLowerCase();
 }
 
 function parseOnOff(raw: string | undefined): boolean | undefined {
@@ -175,10 +175,7 @@ function parseOnOff(raw: string | undefined): boolean | undefined {
 
 function parseFiniteNumber(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
-  if (trimmed === "" || trimmed.toLowerCase() === "indefinite") return undefined;
-  const value = Number(trimmed);
-  return Number.isFinite(value) ? value : undefined;
+  return parseOoxmlNumber(raw);
 }
 
 function clamp01(value: number): number {
@@ -223,10 +220,7 @@ async function loadContentTypes(
   return map;
 }
 
-function contentTypeFor(
-  part: string,
-  map: ContentTypeMap,
-): string | undefined {
+function contentTypeFor(part: string, map: ContentTypeMap): string | undefined {
   const override = map.overrides.get(part.toLowerCase());
   if (override) return override;
   const ext = partExtension(part);
@@ -275,18 +269,15 @@ function readTimingDelay(cTn: XmlElement | undefined): {
       hasIndefinite = true;
       continue;
     }
-    const n = Number(trimmed);
-    if (Number.isFinite(n) && delayMs === undefined) {
+    const n = parseOoxmlNumber(trimmed);
+    if (n !== undefined && delayMs === undefined) {
       delayMs = Math.max(0, Math.min(MAX_TIMING_MS, n));
     }
   }
   return { delayMs, hasIndefinite };
 }
 
-function readScheduledStart(
-  cTn: XmlElement | undefined,
-  offsetMs: number,
-): number | undefined {
+function readScheduledStart(cTn: XmlElement | undefined, offsetMs: number): number | undefined {
   const info = readTimingDelay(cTn);
   if (info.delayMs !== undefined) {
     return roundMs(Math.min(MAX_TIMING_MS, offsetMs + info.delayMs));
@@ -297,10 +288,7 @@ function readScheduledStart(
   return undefined;
 }
 
-function mergeRawAttrs(
-  raw: Record<string, string>,
-  el: XmlElement | undefined,
-): void {
+function mergeRawAttrs(raw: Record<string, string>, el: XmlElement | undefined): void {
   if (!el) return;
   for (const [key, value] of Object.entries(el.attrs)) {
     raw[key] = value;
@@ -381,8 +369,8 @@ function parseMediaTimingInfo(
     if (repeatRaw.toLowerCase() === "indefinite") {
       repeatCount = "indefinite";
     } else {
-      const n = Number(repeatRaw);
-      if (Number.isFinite(n) && n > 0) {
+      const n = parseOoxmlNumber(repeatRaw);
+      if (n !== undefined && n > 0) {
         repeatCount = n >= 9_999_000 ? "indefinite" : n;
       }
     }
@@ -390,8 +378,8 @@ function parseMediaTimingInfo(
   const repeatDurRaw = cTn ? attr(cTn, "repeatDur")?.trim() : undefined;
   let repeatDurMs: number | undefined;
   if (repeatDurRaw !== undefined && repeatDurRaw.toLowerCase() !== "indefinite") {
-    const n = Number(repeatDurRaw);
-    if (Number.isFinite(n) && n >= 0) {
+    const n = parseOoxmlNumber(repeatDurRaw);
+    if (n !== undefined && n >= 0) {
       repeatDurMs = Math.min(MAX_TIMING_MS, n);
     }
   }
@@ -403,8 +391,7 @@ function parseMediaTimingInfo(
     if (repeatCount === "indefinite") {
       total = repeatDurMs ?? one;
     } else {
-      const count =
-        typeof repeatCount === "number" ? Math.max(1, repeatCount) : 1;
+      const count = typeof repeatCount === "number" ? Math.max(1, repeatCount) : 1;
       total = one * count;
     }
     if (repeatDurMs !== undefined) total = Math.min(total, repeatDurMs);
@@ -421,16 +408,14 @@ function parseMediaTimingInfo(
     info.loop = true;
   }
 
-  const volRaw =
-    attr(nodeEl, "vol") ?? attr(el, "vol") ?? (cTn ? attr(cTn, "vol") : undefined);
+  const volRaw = attr(nodeEl, "vol") ?? attr(el, "vol") ?? (cTn ? attr(cTn, "vol") : undefined);
   if (volRaw !== undefined) {
-    const n = Number(volRaw);
-    if (Number.isFinite(n)) {
-      info.volume = clamp01(n / 100000);
+    const pct = parseOoxmlPercent(volRaw);
+    if (pct !== undefined) {
+      info.volume = clamp01(pct);
     }
   }
-  const mute =
-    parseOnOff(attr(nodeEl, "mute")) ?? parseOnOff(attr(el, "mute"));
+  const mute = parseOnOff(attr(nodeEl, "mute")) ?? parseOnOff(attr(el, "mute"));
   if (mute === true) info.volume = 0;
   else if (mute === false && info.volume === undefined) info.volume = 1;
 
@@ -438,8 +423,7 @@ function parseMediaTimingInfo(
   mergeRawAttrs(raw, el);
   if (nodeEl !== el) mergeRawAttrs(raw, nodeEl);
   mergeRawAttrs(raw, cTn);
-  const tgtEl =
-    childNamed(nodeEl, "tgtEl") ?? childNamed(el, "tgtEl");
+  const tgtEl = childNamed(nodeEl, "tgtEl") ?? childNamed(el, "tgtEl");
   const spTgt = childNamed(tgtEl, "spTgt");
   const sndTgt = childNamed(tgtEl, "sndTgt");
   mergeRawAttrs(raw, spTgt);
@@ -553,9 +537,7 @@ function collectMediaShapeElements(root: XmlElement): MediaShapeElement[] {
       if (child.kind !== "element") continue;
       if (child.local === "pic" || child.local === "sp") {
         const nv =
-          child.local === "pic"
-            ? childNamed(child, "nvPicPr")
-            : childNamed(child, "nvSpPr");
+          child.local === "pic" ? childNamed(child, "nvPicPr") : childNamed(child, "nvSpPr");
         const nvPr = childNamed(nv, "nvPr");
         if (nv && nvPr && hasShapeMediaRefs(nvPr)) {
           out.push({
@@ -624,11 +606,7 @@ function resolveMediaRel(
     );
     return null;
   }
-  const partName = state.pkg.resolveTarget(
-    state.slidePart,
-    rel.target,
-    rel.targetMode,
-  );
+  const partName = state.pkg.resolveTarget(state.slidePart, rel.target, rel.targetMode);
   if (!partName) {
     addWarning(
       state,
@@ -662,10 +640,7 @@ function resolvePoster(
   if (!trimmed) return undefined;
   const rel = state.relsById.get(trimmed);
   if (!rel) {
-    addWarning(
-      state,
-      `media: poster relationship "${trimmed}" not found for ${label}`,
-    );
+    addWarning(state, `media: poster relationship "${trimmed}" not found for ${label}`);
     return undefined;
   }
   if (rel.targetMode?.toLowerCase() === "external") {
@@ -675,16 +650,9 @@ function resolvePoster(
     );
     return undefined;
   }
-  const part = state.pkg.resolveTarget(
-    state.slidePart,
-    rel.target,
-    rel.targetMode,
-  );
+  const part = state.pkg.resolveTarget(state.slidePart, rel.target, rel.targetMode);
   if (!part || !state.pkg.hasPart(part)) {
-    addWarning(
-      state,
-      `media: poster part for ${label} from relationship "${trimmed}" is missing`,
-    );
+    addWarning(state, `media: poster part for ${label} from relationship "${trimmed}" is missing`);
     return undefined;
   }
   const typeLocal = relTypeLocal(rel.type);
@@ -696,10 +664,7 @@ function resolvePoster(
   return part;
 }
 
-function applyTimingToCue(
-  cue: SlideMediaCue,
-  timing: MediaTimingInfo,
-): void {
+function applyTimingToCue(cue: SlideMediaCue, timing: MediaTimingInfo): void {
   if (cue.startMs === undefined && timing.startMs !== undefined) {
     cue.startMs = timing.startMs;
   }
@@ -728,22 +693,14 @@ function scanTiming(
 ): void {
   const visit = (el: XmlElement, offsetMs: number): void => {
     const local = el.local;
-    if (
-      local === "video" ||
-      local === "audio" ||
-      local === "media" ||
-      local === "cMediaNode"
-    ) {
+    if (local === "video" || local === "audio" || local === "media" || local === "cMediaNode") {
       const nodeEl = local === "cMediaNode" ? el : (childNamed(el, "cMediaNode") ?? el);
-      const cTn =
-        childNamed(nodeEl, "cTn") ?? childNamed(el, "cTn");
-      const tgtEl =
-        childNamed(nodeEl, "tgtEl") ?? childNamed(el, "tgtEl");
+      const cTn = childNamed(nodeEl, "cTn") ?? childNamed(el, "cTn");
+      const tgtEl = childNamed(nodeEl, "tgtEl") ?? childNamed(el, "tgtEl");
       const spTgt = childNamed(tgtEl, "spTgt");
       const sndTgt = childNamed(tgtEl, "sndTgt");
       const shapeId = attr(spTgt, "spid")?.trim();
-      const sndRelId =
-        (attrNS(sndTgt, "embed") ?? attrNS(sndTgt, "link"))?.trim();
+      const sndRelId = (attrNS(sndTgt, "embed") ?? attrNS(sndTgt, "link"))?.trim();
       const sndName = attr(sndTgt, "name")?.trim();
       const timing = parseMediaTimingInfo(el, nodeEl, cTn, offsetMs);
       onDescriptor({
@@ -759,26 +716,19 @@ function scanTiming(
       const cmd = attr(el, "cmd")?.trim() ?? "";
       if (/^playFrom\s*\(/i.test(cmd)) {
         const cBhvr = childNamed(el, "cBhvr");
-        const cTn =
-          childNamed(cBhvr, "cTn") ?? childNamed(el, "cTn");
-        const tgtEl =
-          childNamed(cBhvr, "tgtEl") ?? childNamed(el, "tgtEl");
+        const cTn = childNamed(cBhvr, "cTn") ?? childNamed(el, "cTn");
+        const tgtEl = childNamed(cBhvr, "tgtEl") ?? childNamed(el, "tgtEl");
         const spTgt = childNamed(tgtEl, "spTgt");
         const nodeId = attr(spTgt, "spid")?.trim();
         if (nodeId) {
           const info = readTimingDelay(cTn);
-          const startOffset =
-            info.delayMs !== undefined
-              ? offsetMs + info.delayMs
-              : offsetMs;
+          const startOffset = info.delayMs !== undefined ? offsetMs + info.delayMs : offsetMs;
           const dur = parseFiniteNumber(cTn ? attr(cTn, "dur") : undefined);
           const command: PlayFromCommand = {
             nodeId,
             command: cmd,
           };
-          command.startMs = roundMs(
-            Math.max(0, Math.min(MAX_TIMING_MS, startOffset)),
-          );
+          command.startMs = roundMs(Math.max(0, Math.min(MAX_TIMING_MS, startOffset)));
           if (dur !== undefined && dur >= 0) {
             command.durationMs = roundMs(Math.min(MAX_TIMING_MS, dur));
           }
@@ -793,9 +743,7 @@ function scanTiming(
     if (local === "cTn") {
       const info = readTimingDelay(el);
       const next =
-        info.delayMs !== undefined
-          ? Math.min(MAX_TIMING_MS, offsetMs + info.delayMs)
-          : offsetMs;
+        info.delayMs !== undefined ? Math.min(MAX_TIMING_MS, offsetMs + info.delayMs) : offsetMs;
       for (const child of el.children) {
         if (
           child.kind === "element" &&
@@ -811,9 +759,7 @@ function scanTiming(
     if (directCTn) {
       const info = readTimingDelay(directCTn);
       const next =
-        info.delayMs !== undefined
-          ? Math.min(MAX_TIMING_MS, offsetMs + info.delayMs)
-          : offsetMs;
+        info.delayMs !== undefined ? Math.min(MAX_TIMING_MS, offsetMs + info.delayMs) : offsetMs;
       for (const child of directCTn.children) {
         if (
           child.kind === "element" &&
@@ -861,11 +807,8 @@ export async function extractMediaFromSlideParts(
   warn: (message: string) => void,
 ): Promise<SlideMediaCue[]> {
   const shapes = collectMediaShapeElements(root);
-  const timingRoot =
-    childNamed(root, "timing") ??
-    childNamed(childNamed(root, "cSld"), "timing");
-  const hasTimingMedia =
-    timingRoot !== undefined && containsMediaTimingElement(timingRoot);
+  const timingRoot = childNamed(root, "timing") ?? childNamed(childNamed(root, "cSld"), "timing");
+  const hasTimingMedia = timingRoot !== undefined && containsMediaTimingElement(timingRoot);
   let hasMediaRel = false;
   for (const rel of relsById.values()) {
     const local = relTypeLocal(rel.type);
@@ -919,14 +862,9 @@ export async function extractMediaFromSlideParts(
         report(`media: ${label} media reference ${ref.local} has no relationship id`);
         continue;
       }
-      const resolved = resolveMediaRel(
-        state,
-        ref.relId,
-        `${ref.local} on ${label}`,
-      );
+      const resolved = resolveMediaRel(state, ref.relId, `${ref.local} on ${label}`);
       if (!resolved) continue;
-      const kind =
-        ref.kind ?? inferKind(resolved.rel, resolved.contentType);
+      const kind = ref.kind ?? inferKind(resolved.rel, resolved.contentType);
       if (!kind) {
         report(
           `media: relationship "${ref.relId}" on ${label} has no recognisable video/audio type`,
@@ -993,9 +931,7 @@ export async function extractMediaFromSlideParts(
         `sndTgt${desc.sndName ? ` "${desc.sndName}"` : ""}`,
       );
       if (!resolved) continue;
-      const existing = state.cues.find(
-        (cue) => cue.partName === resolved.partName,
-      );
+      const existing = state.cues.find((cue) => cue.partName === resolved.partName);
       if (existing) {
         applyTimingToCue(existing, desc);
         continue;
@@ -1057,11 +993,7 @@ export async function extractMediaFromSlideParts(
       continue;
     }
     state.usedRelIds.add(rel.id);
-    const resolved = resolveMediaRel(
-      state,
-      rel.id,
-      `unbound ${typeLocal} relationship`,
-    );
+    const resolved = resolveMediaRel(state, rel.id, `unbound ${typeLocal} relationship`);
     if (!resolved) continue;
     if (state.cues.some((cue) => cue.partName === resolved.partName)) {
       continue;
@@ -1070,9 +1002,7 @@ export async function extractMediaFromSlideParts(
       (typeLocal === "video" || typeLocal === "audio" ? typeLocal : undefined) ??
       inferKind(resolved.rel, resolved.contentType);
     if (!kind) {
-      report(
-        `media: cannot determine video/audio kind for relationship "${rel.id}"`,
-      );
+      report(`media: cannot determine video/audio kind for relationship "${rel.id}"`);
       continue;
     }
     const id = uniqueCueId(state, `media-rel-${rel.id}`);
@@ -1095,16 +1025,10 @@ export async function extractSlideMedia(
 ): Promise<MediaExtractionResult> {
   const warnings: string[] = [];
   const cues: SlideMediaCue[] = [];
-  if (
-    !Number.isInteger(slideIndex) ||
-    slideIndex < 1 ||
-    slideIndex > presentation.slideCount
-  ) {
+  if (!Number.isInteger(slideIndex) || slideIndex < 1 || slideIndex > presentation.slideCount) {
     return {
       cues,
-      warnings: [
-        `media: slide index ${slideIndex} out of range 1..${presentation.slideCount}`,
-      ],
+      warnings: [`media: slide index ${slideIndex} out of range 1..${presentation.slideCount}`],
     };
   }
   const slidePart = presentation.slidePartNames[slideIndex - 1];
@@ -1174,10 +1098,7 @@ export function mediaAt(
   timeMs: number,
   options: MediaAtOptions = {},
 ): ActiveMediaCue[] {
-  const t =
-    typeof timeMs === "number" && Number.isFinite(timeMs)
-      ? Math.max(0, timeMs)
-      : 0;
+  const t = typeof timeMs === "number" && Number.isFinite(timeMs) ? Math.max(0, timeMs) : 0;
   const active: ActiveMediaCue[] = [];
   for (const cue of cues) {
     const volume = clamp01(cue.volume ?? DEFAULT_VOLUME);

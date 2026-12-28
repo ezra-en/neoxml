@@ -6,19 +6,10 @@
  * features are reported through the optional `warn` callback and skipped or
  * approximated as documented below. Never throws on malformed XML trees.
  */
-import {
-  type XmlElement,
-  attr,
-  childNamed,
-  childrenNamed,
-  textContent,
-} from "../xml/parse.ts";
+import { type XmlElement, attr, childNamed, childrenNamed, textContent } from "../xml/parse.ts";
 import type { ColorContext } from "./color.ts";
-import {
-  findColorElement,
-  resolveColorContainer,
-  resolveColorElement,
-} from "./color.ts";
+import { parseOoxmlNumber, parseOoxmlPercent } from "../xml/datatypes.ts";
+import { findColorElement, resolveColorContainer, resolveColorElement } from "./color.ts";
 import type {
   RGBA,
   SceneChart,
@@ -81,17 +72,9 @@ function classifyChartElement(local: string): ChartKind | undefined {
   }
 }
 
-function numAttr(
-  el: XmlElement | undefined | null,
-  name: string,
-): number | undefined {
+function numAttr(el: XmlElement | undefined | null, name: string): number | undefined {
   if (!el) return undefined;
-  const raw = attr(el, name);
-  if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
-  if (trimmed === "") return undefined;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : undefined;
+  return parseOoxmlNumber(attr(el, name));
 }
 
 function formatNumber(value: number): string {
@@ -125,8 +108,8 @@ function parseNumericContainer(container: XmlElement): Array<number | null> {
     const text = vEl ? textContent(vEl).trim() : "";
     let value: number | null = null;
     if (text !== "") {
-      const n = Number(text);
-      if (Number.isFinite(n)) value = n;
+      const n = parseOoxmlNumber(text);
+      if (n !== undefined) value = n;
     }
     entries.push([idx, value]);
     if (idx > maxIdx) maxIdx = idx;
@@ -140,10 +123,7 @@ function parseNumericContainer(container: XmlElement): Array<number | null> {
   return out;
 }
 
-function parseStringContainer(
-  container: XmlElement,
-  fallbackCount = 0,
-): string[] {
+function parseStringContainer(container: XmlElement, fallbackCount = 0): string[] {
   const countRaw = numAttr(childNamed(container, "ptCount"), "val");
   const declared = countRaw !== undefined ? Math.max(0, Math.trunc(countRaw)) : 0;
   const pts = childrenNamed(container, "pt");
@@ -187,9 +167,7 @@ function numericContainers(container: XmlElement): XmlElement[] {
   return out;
 }
 
-function parseNumericData(
-  dataEl: XmlElement | undefined,
-): Array<number | null> | undefined {
+function parseNumericData(dataEl: XmlElement | undefined): Array<number | null> | undefined {
   if (!dataEl) return undefined;
   let firstEmpty: Array<number | null> | undefined;
   for (const container of numericContainers(dataEl)) {
@@ -220,9 +198,7 @@ function stringContainers(container: XmlElement): XmlElement[] {
   return out;
 }
 
-function parseStringData(
-  dataEl: XmlElement | undefined,
-): string[] | undefined {
+function parseStringData(dataEl: XmlElement | undefined): string[] | undefined {
   if (!dataEl) return undefined;
   let firstEmpty: string[] | undefined;
   for (const container of stringContainers(dataEl)) {
@@ -271,9 +247,7 @@ function parseCategories(
   const mlRef = childNamed(catEl, "multiLvlStrRef");
   const mlCache =
     childNamed(mlRef, "multiLvlStrCache") ??
-    (catEl.local === "multiLvlStrCache"
-      ? catEl
-      : childNamed(catEl, "multiLvlStrCache"));
+    (catEl.local === "multiLvlStrCache" ? catEl : childNamed(catEl, "multiLvlStrCache"));
   if (mlCache) {
     const multi = parseMultiLevelStrCache(mlCache);
     if (multi) return multi;
@@ -367,9 +341,7 @@ function parseLegend(chartEl: XmlElement): SceneChartLegend | undefined {
   return { position };
 }
 
-function parseDataLabels(
-  el: XmlElement | undefined,
-): SceneChartDataLabels | undefined {
+function parseDataLabels(el: XmlElement | undefined): SceneChartDataLabels | undefined {
   if (!el) return undefined;
   const labels: SceneChartDataLabels = {
     showValue: isTrueVal(childNamed(el, "showVal")),
@@ -388,10 +360,7 @@ function parseDataLabels(
   return labels;
 }
 
-function parseGrouping(
-  chartTypeEl: XmlElement,
-  fallback: SceneChartGrouping,
-): SceneChartGrouping {
+function parseGrouping(chartTypeEl: XmlElement, fallback: SceneChartGrouping): SceneChartGrouping {
   const raw = attr(childNamed(chartTypeEl, "grouping"), "val");
   switch (raw) {
     case "clustered":
@@ -424,10 +393,7 @@ function parseSeriesName(ser: XmlElement, index: number): string {
   return `Series ${index + 1}`;
 }
 
-function parseSeriesColor(
-  ser: XmlElement,
-  colorCtx: ColorContext,
-): RGBA | undefined {
+function parseSeriesColor(ser: XmlElement, colorCtx: ColorContext): RGBA | undefined {
   const spPr = childNamed(ser, "spPr");
   if (!spPr) return undefined;
   const ln = childNamed(spPr, "ln");
@@ -493,9 +459,7 @@ export function parseChartXml(
   }
   if (candidates.length === 0) return undefined;
   if (candidates.length > 1) {
-    warn(
-      `combo chart contains multiple chart types; rendering only "${candidates[0]!.el.local}"`,
-    );
+    warn(`combo chart contains multiple chart types; rendering only "${candidates[0]!.el.local}"`);
   }
 
   const { el: chartTypeEl, kind } = candidates[0]!;
@@ -507,10 +471,7 @@ export function parseChartXml(
   }
 
   let type: SceneChartType = kind.type;
-  if (
-    chartTypeEl.local === "barChart" ||
-    chartTypeEl.local === "bar3DChart"
-  ) {
+  if (chartTypeEl.local === "barChart" || chartTypeEl.local === "bar3DChart") {
     const dir = attr(childNamed(chartTypeEl, "barDir"), "val");
     type = dir === "bar" ? "bar" : "column";
   }
@@ -539,9 +500,7 @@ export function parseChartXml(
       const yValues = parseNumericData(childNamed(ser, "yVal")) ?? [];
       values = yValues;
       if (xValues.length > 0) {
-        categories = xValues.map((value) =>
-          value === null ? "" : formatNumber(value),
-        );
+        categories = xValues.map((value) => (value === null ? "" : formatNumber(value)));
       }
     } else {
       const catInfo = parseCategories(childNamed(ser, "cat"));
@@ -634,9 +593,19 @@ export function parseChartXml(
     if (angle !== undefined) chart.firstSliceAngle = angle;
   }
   if (type === "doughnut") {
-    const hole = numAttr(childNamed(chartTypeEl, "holeSize"), "val");
-    if (hole !== undefined) {
-      chart.holeSize = Math.max(0, Math.min(1, hole / 100));
+    const holeRaw = attr(childNamed(chartTypeEl, "holeSize"), "val");
+    if (holeRaw !== undefined) {
+      // Transitional uses 10..90 (percent as integer); Strict may use "50%".
+      const trimmed = holeRaw.trim();
+      const hole = trimmed.endsWith("%")
+        ? parseOoxmlPercent(trimmed)
+        : (() => {
+            const n = parseOoxmlNumber(trimmed);
+            return n === undefined ? undefined : n / 100;
+          })();
+      if (hole !== undefined && Number.isFinite(hole)) {
+        chart.holeSize = Math.max(0, Math.min(1, hole));
+      }
     }
   }
 

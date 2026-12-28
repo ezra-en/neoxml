@@ -17,13 +17,23 @@
 
 import { Presentation } from "../model/presentation.ts";
 import { SceneBuilder, type SceneBuildOptions } from "../scene/build.ts";
-import type {
-  SceneNode,
-  SceneTransform,
-  SlideScene,
-} from "../scene/types.ts";
-import { type XmlElement, attr, childNamed, parseXml } from "../xml/parse.ts";
+import type { SceneNode, SceneTransform, SlideScene } from "../scene/types.ts";
+import {
+  type XmlElement,
+  type XmlNamespaceScope,
+  attr,
+  childNamed,
+  parseXml,
+} from "../xml/parse.ts";
 import { serializeXml } from "../xml/serialize.ts";
+import { selectAlternateContentBranch } from "../xml/mce.ts";
+import {
+  MC_NS,
+  type DocumentNamespaces,
+  createElementInNamespace,
+  detectDocumentNamespaces,
+  elementNamespace,
+} from "../xml/namespaces.ts";
 import { type HitResult, hitTest as hitTestScene } from "./hit-test.ts";
 
 export interface NodeTransformPatch {
@@ -60,12 +70,7 @@ const ROTATION_UNITS_PER_DEGREE = 60000;
 // Validation / patch helpers
 // ---------------------------------------------------------------------------
 
-function requireFiniteNumber(
-  value: unknown,
-  field: string,
-  nodeId: string,
-  index: number,
-): number {
+function requireFiniteNumber(value: unknown, field: string, nodeId: string, index: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(
       `Invalid transform patch for node "${nodeId}" on slide ${index}: ${field} must be a finite number (got ${String(value)})`,
@@ -74,12 +79,7 @@ function requireFiniteNumber(
   return value;
 }
 
-function requireBoolean(
-  value: unknown,
-  field: string,
-  nodeId: string,
-  index: number,
-): boolean {
+function requireBoolean(value: unknown, field: string, nodeId: string, index: number): boolean {
   if (typeof value !== "boolean") {
     throw new Error(
       `Invalid transform patch for node "${nodeId}" on slide ${index}: ${field} must be a boolean`,
@@ -164,10 +164,7 @@ function applyPatchToTransform(
  * Synchronous preview patch: assigns finite numbers, clamps width/height to
  * >= 0 and ignores non-finite/non-boolean values. Never throws on values.
  */
-function applyPreviewPatch(
-  transform: SceneTransform,
-  patch: NodeTransformPatch,
-): void {
+function applyPreviewPatch(transform: SceneTransform, patch: NodeTransformPatch): void {
   if (typeof patch.x === "number" && Number.isFinite(patch.x)) {
     transform.x = patch.x;
   }
@@ -212,32 +209,68 @@ function nonVisualLocalFor(shapeLocal: string): string | undefined {
   }
 }
 
-/** Finds a direct child of `p:cSld/p:spTree` whose `cNvPr@id` equals `nodeId`. */
-function findTopLevelShape(
-  root: XmlElement,
+interface FoundTopLevelShape {
+  shape: XmlElement;
+  /** Namespace scope chain from the slide root through the shape. */
+  scopes: XmlNamespaceScope;
+}
+
+function findShapeInChildren(
+  parent: XmlElement,
+  parentScopes: XmlNamespaceScope,
   nodeId: string,
-): XmlElement | undefined {
-  const spTree = childNamed(childNamed(root, "cSld"), "spTree");
-  if (!spTree) return undefined;
-  for (const child of spTree.children) {
+): FoundTopLevelShape | undefined {
+  for (const child of parent.children) {
     if (child.kind !== "element") continue;
+    const childScopes: XmlNamespaceScope = [...parentScopes, child.attrs];
+    const nsUri = elementNamespace(child, childScopes);
+    if (child.local === "AlternateContent" && (nsUri === MC_NS || nsUri === undefined)) {
+      const selected = selectAlternateContentBranch(child, childScopes);
+      if (selected) {
+        const found = findShapeInChildren(selected.branch, selected.branchScopes, nodeId);
+        if (found) return found;
+      }
+      continue;
+    }
     const nvLocal = nonVisualLocalFor(child.local);
     if (nvLocal === undefined) continue;
     const cNvPr = childNamed(childNamed(child, nvLocal), "cNvPr");
-    if (attr(cNvPr, "id") === nodeId) return child;
+    if (attr(cNvPr, "id") === nodeId) {
+      return { shape: child, scopes: childScopes };
+    }
   }
   return undefined;
 }
 
-function makeElement(name: string, local: string): XmlElement {
-  return { kind: "element", name, local, attrs: {}, children: [] };
+/**
+ * Finds a top-level `p:spTree` shape whose `cNvPr@id` equals `nodeId`,
+ * descending into the selected mc:AlternateContent branch when present.
+ */
+function findTopLevelShape(root: XmlElement, nodeId: string): FoundTopLevelShape | undefined {
+  const cSld = childNamed(root, "cSld");
+  const spTree = childNamed(cSld, "spTree");
+  if (!cSld || !spTree) return undefined;
+  const scopes: XmlNamespaceScope = [root.attrs, cSld.attrs, spTree.attrs];
+  return findShapeInChildren(spTree, scopes, nodeId);
+}
+
+interface ScopedElement {
+  el: XmlElement;
+  scopes: XmlNamespaceScope;
 }
 
 /** Returns `p:spPr`, creating it in schema position for sp/pic/cxnSp if absent. */
-function ensureSpPr(shape: XmlElement): XmlElement {
-  let spPr = childNamed(shape, "spPr");
-  if (spPr) return spPr;
-  spPr = makeElement("p:spPr", "spPr");
+function ensureSpPr(
+  shape: XmlElement,
+  scopes: XmlNamespaceScope,
+  ns: DocumentNamespaces,
+): ScopedElement {
+  const existing = childNamed(shape, "spPr");
+  if (existing) {
+    return { el: existing, scopes: [...scopes, existing.attrs] };
+  }
+  const created = createElementInNamespace(scopes, ns.pmlUri, "spPr", "p");
+  const spPr = created.el;
   // spPr follows the non-visual props (and p:blipFill for pictures); insert
   // after the last of those so p:style / p:txBody / p:extLst stay after it.
   let insertAt = 0;
@@ -257,72 +290,86 @@ function ensureSpPr(shape: XmlElement): XmlElement {
     }
   }
   children.splice(insertAt, 0, spPr);
-  return spPr;
+  return { el: spPr, scopes: created.scopes };
 }
 
 /**
  * Returns the shape's `xfrm` element, creating it when missing:
- * - sp / pic / cxnSp: `p:spPr/a:xfrm` (created as first child of spPr)
- * - graphicFrame:     `p:xfrm` (created as first child of the frame)
- * - grpSp:            `p:grpSpPr/a:xfrm` (created as first child of grpSpPr)
+ * - sp / pic / cxnSp: `spPr/xfrm` (DrawingML namespace)
+ * - graphicFrame:     `xfrm` (PresentationML namespace)
+ * - grpSp:            `grpSpPr/xfrm` (grpSpPr PresentationML, xfrm DrawingML)
  */
-function ensureXfrm(shape: XmlElement): XmlElement {
+function ensureXfrm(
+  shape: XmlElement,
+  scopes: XmlNamespaceScope,
+  ns: DocumentNamespaces,
+): ScopedElement {
   switch (shape.local) {
     case "graphicFrame": {
-      let xfrm = childNamed(shape, "xfrm");
-      if (!xfrm) {
-        xfrm = makeElement("p:xfrm", "xfrm");
-        shape.children.unshift(xfrm);
+      const existing = childNamed(shape, "xfrm");
+      if (existing) {
+        return { el: existing, scopes: [...scopes, existing.attrs] };
       }
-      return xfrm;
+      const created = createElementInNamespace(scopes, ns.pmlUri, "xfrm", "p");
+      shape.children.unshift(created.el);
+      return { el: created.el, scopes: created.scopes };
     }
     case "grpSp": {
       let grpSpPr = childNamed(shape, "grpSpPr");
-      if (!grpSpPr) {
-        grpSpPr = makeElement("p:grpSpPr", "grpSpPr");
+      let grpScopes: XmlNamespaceScope;
+      if (grpSpPr) {
+        grpScopes = [...scopes, grpSpPr.attrs];
+      } else {
+        const createdPr = createElementInNamespace(scopes, ns.pmlUri, "grpSpPr", "p");
+        grpSpPr = createdPr.el;
+        grpScopes = createdPr.scopes;
         let insertAt = 0;
         const children = shape.children;
         for (let i = 0; i < children.length; i++) {
           const c = children[i];
-          if (
-            c !== undefined &&
-            c.kind === "element" &&
-            c.local === "nvGrpSpPr"
-          ) {
+          if (c !== undefined && c.kind === "element" && c.local === "nvGrpSpPr") {
             insertAt = i + 1;
             break;
           }
         }
         children.splice(insertAt, 0, grpSpPr);
       }
-      let xfrm = childNamed(grpSpPr, "xfrm");
-      if (!xfrm) {
-        xfrm = makeElement("a:xfrm", "xfrm");
-        grpSpPr.children.unshift(xfrm);
+      const existing = childNamed(grpSpPr, "xfrm");
+      if (existing) {
+        return { el: existing, scopes: [...grpScopes, existing.attrs] };
       }
-      return xfrm;
+      const created = createElementInNamespace(grpScopes, ns.dmlUri, "xfrm", "a");
+      grpSpPr.children.unshift(created.el);
+      return { el: created.el, scopes: created.scopes };
     }
     default: {
-      // p:sp, p:pic, p:cxnSp
-      const spPr = ensureSpPr(shape);
-      let xfrm = childNamed(spPr, "xfrm");
-      if (!xfrm) {
-        xfrm = makeElement("a:xfrm", "xfrm");
-        spPr.children.unshift(xfrm);
+      // sp, pic, cxnSp
+      const spPr = ensureSpPr(shape, scopes, ns);
+      const existing = childNamed(spPr.el, "xfrm");
+      if (existing) {
+        return { el: existing, scopes: [...spPr.scopes, existing.attrs] };
       }
-      return xfrm;
+      const created = createElementInNamespace(spPr.scopes, ns.dmlUri, "xfrm", "a");
+      spPr.el.children.unshift(created.el);
+      return { el: created.el, scopes: created.scopes };
     }
   }
 }
 
 /**
- * Returns `a:off` or `a:ext` inside `xfrm`, creating it in canonical order
+ * Returns `off` or `ext` inside `xfrm`, creating it in canonical order
  * (`off`, `ext`, `chOff`, `chExt`) so group child spaces stay intact.
  */
-function ensureXfrmChild(xfrm: XmlElement, local: "off" | "ext"): XmlElement {
-  let el = childNamed(xfrm, local);
-  if (el) return el;
-  el = makeElement(`a:${local}`, local);
+function ensureXfrmChild(
+  xfrm: XmlElement,
+  scopes: XmlNamespaceScope,
+  local: "off" | "ext",
+  ns: DocumentNamespaces,
+): XmlElement {
+  const existing = childNamed(xfrm, local);
+  if (existing) return existing;
+  const created = createElementInNamespace(scopes, ns.dmlUri, local, "a");
+  const el = created.el;
   const rank = local === "off" ? 0 : 1;
   let insertAt = xfrm.children.length;
   for (let i = 0; i < xfrm.children.length; i++) {
@@ -363,29 +410,25 @@ function applyTransformToXml(
   transform: SceneTransform,
   pixelsPerEmu: number,
 ): void {
-  const shape = findTopLevelShape(root, nodeId);
-  if (!shape) {
+  const found = findTopLevelShape(root, nodeId);
+  if (!found) {
     throw new Error(`Unknown top-level node id "${nodeId}" on slide ${index}`);
   }
-  const xfrm = ensureXfrm(shape);
-  const off = ensureXfrmChild(xfrm, "off");
-  const ext = ensureXfrmChild(xfrm, "ext");
+  const ns = detectDocumentNamespaces(root);
+  const xfrmResult = ensureXfrm(found.shape, found.scopes, ns);
+  const xfrm = xfrmResult.el;
+  const off = ensureXfrmChild(xfrm, xfrmResult.scopes, "off", ns);
+  const ext = ensureXfrmChild(xfrm, xfrmResult.scopes, "ext", ns);
   off.attrs["x"] = emuAttrValue(transform.x, pixelsPerEmu);
   off.attrs["y"] = emuAttrValue(transform.y, pixelsPerEmu);
   ext.attrs["cx"] = emuAttrValue(transform.width, pixelsPerEmu);
   ext.attrs["cy"] = emuAttrValue(transform.height, pixelsPerEmu);
-  xfrm.attrs["rot"] = String(
-    roundToInt(transform.rotation * ROTATION_UNITS_PER_DEGREE),
-  );
+  xfrm.attrs["rot"] = String(roundToInt(transform.rotation * ROTATION_UNITS_PER_DEGREE));
   xfrm.attrs["flipH"] = transform.flipH ? "1" : "0";
   xfrm.attrs["flipV"] = transform.flipV ? "1" : "0";
 }
 
-function findTopLevelNode(
-  scene: SlideScene,
-  nodeId: string,
-  index: number,
-): SceneNode {
+function findTopLevelNode(scene: SlideScene, nodeId: string, index: number): SceneNode {
   for (const node of scene.nodes) {
     if (node.id === nodeId) return node;
   }
@@ -411,10 +454,7 @@ export class EditableDocument {
   private readonly undoStack: HistoryEntry[] = [];
   private readonly redoStack: HistoryEntry[] = [];
 
-  private constructor(
-    presentation: Presentation,
-    options: EditableDocumentOptions,
-  ) {
+  private constructor(presentation: Presentation, options: EditableDocumentOptions) {
     this.presentation = presentation;
     this.sceneBuilder = new SceneBuilder(presentation, options);
   }
@@ -423,8 +463,7 @@ export class EditableDocument {
     input: Uint8Array | Blob | Presentation,
     options: EditableDocumentOptions = {},
   ): Promise<EditableDocument> {
-    const presentation =
-      input instanceof Presentation ? input : await Presentation.open(input);
+    const presentation = input instanceof Presentation ? input : await Presentation.open(input);
     return new EditableDocument(presentation, options);
   }
 
@@ -455,11 +494,7 @@ export class EditableDocument {
     return scene;
   }
 
-  async hitTest(
-    index: number,
-    x: number,
-    y: number,
-  ): Promise<HitResult | undefined> {
+  async hitTest(index: number, x: number, y: number): Promise<HitResult | undefined> {
     const scene = await this.scene(index);
     return hitTestScene(scene, x, y);
   }
@@ -472,11 +507,7 @@ export class EditableDocument {
    *
    * The scene for `index` must already be loaded via `scene(index)`.
    */
-  previewTransform(
-    index: number,
-    nodeId: string,
-    patch: NodeTransformPatch,
-  ): SlideScene {
+  previewTransform(index: number, nodeId: string, patch: NodeTransformPatch): SlideScene {
     this.requirePart(index);
     const scene = this.sceneCache.get(index);
     if (scene === undefined) {
@@ -528,17 +559,10 @@ export class EditableDocument {
   }
 
   /** Convenience: `updateNodeTransform` with `x += dx`, `y += dy`. */
-  async translateNode(
-    index: number,
-    nodeId: string,
-    dx: number,
-    dy: number,
-  ): Promise<SlideScene> {
+  async translateNode(index: number, nodeId: string, dx: number, dy: number): Promise<SlideScene> {
     this.requirePart(index);
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
-      throw new Error(
-        `translateNode(${index}, "${nodeId}"): dx and dy must be finite numbers`,
-      );
+      throw new Error(`translateNode(${index}, "${nodeId}"): dx and dy must be finite numbers`);
     }
     const scene = await this.scene(index);
     const node = findTopLevelNode(scene, nodeId, index);

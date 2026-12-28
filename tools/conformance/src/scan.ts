@@ -62,6 +62,14 @@ export interface NeoxmlScanResult {
     uniqueWarnings: string[];
     slides: NeoxmlSlideScan[];
   };
+  /** Small semantic observations used by synthetic fixture expectations. */
+  semantics?: {
+    modelHiddenSlides?: boolean[];
+    sceneHidden?: boolean[];
+    gradientStopPositions?: number[];
+    textAnchor?: string;
+    lineSpacingPercent?: number;
+  };
   roundTrip?: RoundTripResult;
 }
 
@@ -227,6 +235,11 @@ export async function scanWithNeoxml(
   try {
     slides = await presentation.slides();
     result.parseOk = true;
+    // Prefer the model's hidden metadata when available.
+    result.semantics = {
+      modelHiddenSlides: slides.map((s) => s.hidden === true),
+    };
+    result.hiddenSlides = slides.filter((s) => s.hidden === true).map((s) => s.index);
   } catch (err) {
     result.parseOk = false;
     result.parseError = errorMessage(err);
@@ -293,7 +306,9 @@ export async function scanWithNeoxml(
       scan.timelineSteps = timeline.steps.length;
     }
     if (scene.media) scan.mediaCues = scene.media.length;
-    if (hiddenSlides.includes(scene.index)) scan.hidden = true;
+    if (scene.hidden === true || hiddenSlides.includes(scene.index)) {
+      scan.hidden = true;
+    }
     slideScans.push(scan);
   }
   result.scene = {
@@ -302,6 +317,62 @@ export async function scanWithNeoxml(
     uniqueWarnings: uniqueWarnings(scenes),
     slides: slideScans,
   };
+
+  // Semantic observations (first gradient fill / first anchored text).
+  const semantics = result.semantics ?? {};
+  semantics.sceneHidden = scenes.map((s) => s.hidden === true);
+  const allNodes = scenes.flatMap((s) => s.nodes);
+  const findNode = (
+    nodes: readonly SceneNode[],
+    predicate: (node: SceneNode) => boolean,
+  ): SceneNode | undefined => {
+    for (const node of nodes) {
+      if (predicate(node)) return node;
+      const children = (node as { children?: unknown }).children;
+      if (Array.isArray(children)) {
+        const nested = findNode(children as SceneNode[], predicate);
+        if (nested) return nested;
+      }
+    }
+    return undefined;
+  };
+  const gradientNode = findNode(allNodes, (node) => {
+    const fill = (node as { fill?: { type?: string; stops?: unknown } }).fill;
+    return (
+      (fill?.type === "linearGradient" || fill?.type === "radialGradient") &&
+      Array.isArray(fill.stops)
+    );
+  });
+  if (gradientNode) {
+    const fill = (
+      gradientNode as {
+        fill: { stops: Array<{ position: number }> };
+      }
+    ).fill;
+    semantics.gradientStopPositions = fill.stops.map((s) => s.position);
+  }
+  const textNode = findNode(allNodes, (node) => {
+    const text = (node as { text?: unknown }).text;
+    return Boolean(text && typeof text === "object");
+  });
+  if (textNode) {
+    const text = (
+      textNode as {
+        text: {
+          anchor?: string;
+          paragraphs?: Array<{
+            lineSpacing?: { type?: string; value?: number };
+          }>;
+        };
+      }
+    ).text;
+    if (text.anchor !== undefined) semantics.textAnchor = text.anchor;
+    const spacing = text.paragraphs?.[0]?.lineSpacing;
+    if (spacing?.type === "percent" && typeof spacing.value === "number") {
+      semantics.lineSpacingPercent = spacing.value;
+    }
+  }
+  result.semantics = semantics;
 
   if (options.roundtrip) {
     result.roundTrip = await roundTripPresentation(bytes, presentation);

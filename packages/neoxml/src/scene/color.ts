@@ -3,11 +3,8 @@
  * transforms (alpha, lumMod/lumOff, tint/shade, satMod/satOff, ...).
  */
 import type { RGBA } from "./types.ts";
-import {
-  type XmlElement,
-  attr,
-  childNamed,
-} from "../xml/parse.ts";
+import { type XmlElement, attr, childNamed } from "../xml/parse.ts";
+import { parseOoxmlNumber, parseOoxmlPercent } from "../xml/datatypes.ts";
 
 export interface ColorContext {
   /** Theme scheme colors keyed by dk1/lt1/dk2/lt2/accent1..6/hlink/folHlink. */
@@ -49,14 +46,7 @@ export const DEFAULT_THEME_COLORS: Readonly<Record<string, RGBA>> = {
   folHlink: { r: 149, g: 79, b: 114, a: 1 },
 };
 
-const COLOR_LOCALS = new Set([
-  "srgbClr",
-  "schemeClr",
-  "sysClr",
-  "prstClr",
-  "scrgbClr",
-  "hslClr",
-]);
+const COLOR_LOCALS = new Set(["srgbClr", "schemeClr", "sysClr", "prstClr", "scrgbClr", "hslClr"]);
 
 const SYS_COLORS: Readonly<Record<string, string>> = {
   window: "FFFFFF",
@@ -125,9 +115,7 @@ export function parseHexColor(hex: string): RGBA | undefined {
 }
 
 function num(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
+  return parseOoxmlNumber(value);
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -139,11 +127,7 @@ function clampByte(value: number): number {
 }
 
 /** RGB (0..255) -> HSL (h 0..1, s 0..1, l 0..1). */
-export function rgbToHsl(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
+export function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   const rn = r / 255;
   const gn = g / 255;
   const bn = b / 255;
@@ -161,11 +145,7 @@ export function rgbToHsl(
 }
 
 /** HSL (h 0..1, s 0..1, l 0..1) -> RGB (0..255). */
-export function hslToRgb(
-  h: number,
-  s: number,
-  l: number,
-): [number, number, number] {
+export function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   const hh = ((h % 1) + 1) % 1;
   if (s <= 0) {
     const v = l * 255;
@@ -182,11 +162,7 @@ export function hslToRgb(
     if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
     return p;
   };
-  return [
-    hueToChannel(hh + 1 / 3) * 255,
-    hueToChannel(hh) * 255,
-    hueToChannel(hh - 1 / 3) * 255,
-  ];
+  return [hueToChannel(hh + 1 / 3) * 255, hueToChannel(hh) * 255, hueToChannel(hh - 1 / 3) * 255];
 }
 
 function isColorLocal(local: string): boolean {
@@ -194,9 +170,7 @@ function isColorLocal(local: string): boolean {
 }
 
 /** First direct child element that is a DrawingML color element. */
-export function findColorElement(
-  parent: XmlElement | undefined,
-): XmlElement | undefined {
+export function findColorElement(parent: XmlElement | undefined): XmlElement | undefined {
   if (!parent) return undefined;
   for (const child of parent.children) {
     if (child.kind === "element" && isColorLocal(child.local)) return child;
@@ -205,15 +179,9 @@ export function findColorElement(
 }
 
 /** Resolves a scheme color name through the effective color map. */
-export function resolveSchemeColor(
-  name: string,
-  ctx: ColorContext,
-  placeholderColor?: RGBA,
-): RGBA {
+export function resolveSchemeColor(name: string, ctx: ColorContext, placeholderColor?: RGBA): RGBA {
   if (name === "phClr") {
-    return placeholderColor
-      ? { ...placeholderColor }
-      : { r: 0, g: 0, b: 0, a: 1 };
+    return placeholderColor ? { ...placeholderColor } : { r: 0, g: 0, b: 0, a: 1 };
   }
   const mapped = ctx.clrMap[name];
   const key = mapped ?? name;
@@ -223,11 +191,7 @@ export function resolveSchemeColor(
 }
 
 /** Base color of a color element, before transformations. */
-function baseColorOf(
-  el: XmlElement,
-  ctx: ColorContext,
-  placeholderColor?: RGBA,
-): RGBA | undefined {
+function baseColorOf(el: XmlElement, ctx: ColorContext, placeholderColor?: RGBA): RGBA | undefined {
   switch (el.local) {
     case "srgbClr":
       return parseHexColor(attr(el, "val") ?? "");
@@ -264,17 +228,17 @@ function baseColorOf(
       return { r: 0, g: 0, b: 0, a: 1 };
     }
     case "scrgbClr": {
-      const r = (num(attr(el, "r")) ?? 0) / 100000;
-      const g = (num(attr(el, "g")) ?? 0) / 100000;
-      const b = (num(attr(el, "b")) ?? 0) / 100000;
+      const r = parseOoxmlPercent(attr(el, "r")) ?? 0;
+      const g = parseOoxmlPercent(attr(el, "g")) ?? 0;
+      const b = parseOoxmlPercent(attr(el, "b")) ?? 0;
       // scRGB is linear; approximate with a gamma 2.2 encode to sRGB.
       const enc = (v: number) => Math.pow(clamp(v, 0, 1), 1 / 2.2) * 255;
       return { r: enc(r), g: enc(g), b: enc(b), a: 1 };
     }
     case "hslClr": {
       const hue = (num(attr(el, "hue")) ?? 0) / 21600000;
-      const sat = (num(attr(el, "sat")) ?? 0) / 100000;
-      const lum = (num(attr(el, "lum")) ?? 0) / 100000;
+      const sat = parseOoxmlPercent(attr(el, "sat")) ?? 0;
+      const lum = parseOoxmlPercent(attr(el, "lum")) ?? 0;
       const [r, g, b] = hslToRgb(hue, sat, lum);
       return { r, g, b, a: 1 };
     }
@@ -303,95 +267,126 @@ export function resolveColorElement(
 
   for (const child of el.children) {
     if (child.kind !== "element") continue;
-    const val = num(attr(child, "val"));
-    if (val === undefined) continue;
-    const factor = val / 100000;
+    const rawVal = attr(child, "val");
+    const factor = (): number | undefined => parseOoxmlPercent(rawVal);
     switch (child.local) {
       case "alpha":
-        a = clamp(a * factor, 0, 1);
+      case "alphaMod": {
+        const f = factor();
+        if (f !== undefined) a = clamp(a * f, 0, 1);
         break;
-      case "alphaMod":
-        a = clamp(a * factor, 0, 1);
+      }
+      case "alphaOff": {
+        const f = factor();
+        if (f !== undefined) a = clamp(a + f, 0, 1);
         break;
-      case "alphaOff":
-        a = clamp(a + factor, 0, 1);
-        break;
+      }
       case "lumMod": {
+        const f = factor();
+        if (f === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h, s, clamp(l * factor, 0, 1));
+        const [nr, ng, nb] = hslToRgb(h, s, clamp(l * f, 0, 1));
         r = nr;
         g = ng;
         b = nb;
         break;
       }
       case "lumOff": {
+        const f = factor();
+        if (f === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h, s, clamp(l + factor, 0, 1));
+        const [nr, ng, nb] = hslToRgb(h, s, clamp(l + f, 0, 1));
         r = nr;
         g = ng;
         b = nb;
         break;
       }
       case "satMod": {
+        const f = factor();
+        if (f === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h, clamp(s * factor, 0, 1), l);
+        const [nr, ng, nb] = hslToRgb(h, clamp(s * f, 0, 1), l);
         r = nr;
         g = ng;
         b = nb;
         break;
       }
       case "satOff": {
+        const f = factor();
+        if (f === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h, clamp(s + factor, 0, 1), l);
+        const [nr, ng, nb] = hslToRgb(h, clamp(s + f, 0, 1), l);
         r = nr;
         g = ng;
         b = nb;
         break;
       }
       case "hueMod": {
+        const f = factor();
+        if (f === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h * factor, s, l);
+        const [nr, ng, nb] = hslToRgb(h * f, s, l);
         r = nr;
         g = ng;
         b = nb;
         break;
       }
       case "hueOff": {
+        const angle = parseOoxmlNumber(rawVal);
+        if (angle === undefined) break;
         const [h, s, l] = rgbToHsl(r, g, b);
-        const [nr, ng, nb] = hslToRgb(h + val / 60000 / 360, s, l);
+        const [nr, ng, nb] = hslToRgb(h + angle / 60000 / 360, s, l);
         r = nr;
         g = ng;
         b = nb;
         break;
       }
-      case "tint":
-        r = r * factor + 255 * (1 - factor);
-        g = g * factor + 255 * (1 - factor);
-        b = b * factor + 255 * (1 - factor);
+      case "tint": {
+        const f = factor();
+        if (f === undefined) break;
+        r = r * f + 255 * (1 - f);
+        g = g * f + 255 * (1 - f);
+        b = b * f + 255 * (1 - f);
         break;
-      case "shade":
-        r *= factor;
-        g *= factor;
-        b *= factor;
+      }
+      case "shade": {
+        const f = factor();
+        if (f === undefined) break;
+        r *= f;
+        g *= f;
+        b *= f;
         break;
-      case "redMod":
-        r *= factor;
+      }
+      case "redMod": {
+        const f = factor();
+        if (f !== undefined) r *= f;
         break;
-      case "redOff":
-        r += val / 100000 * 255;
+      }
+      case "redOff": {
+        const f = factor();
+        if (f !== undefined) r += f * 255;
         break;
-      case "greenMod":
-        g *= factor;
+      }
+      case "greenMod": {
+        const f = factor();
+        if (f !== undefined) g *= f;
         break;
-      case "greenOff":
-        g += val / 100000 * 255;
+      }
+      case "greenOff": {
+        const f = factor();
+        if (f !== undefined) g += f * 255;
         break;
-      case "blueMod":
-        b *= factor;
+      }
+      case "blueMod": {
+        const f = factor();
+        if (f !== undefined) b *= f;
         break;
-      case "blueOff":
-        b += val / 100000 * 255;
+      }
+      case "blueOff": {
+        const f = factor();
+        if (f !== undefined) b += f * 255;
         break;
+      }
       case "gray": {
         const gray = 0.299 * r + 0.587 * g + 0.114 * b;
         r = gray;

@@ -1,7 +1,4 @@
-import {
-  type Relationship,
-  OpcPackage,
-} from "../opc/package.ts";
+import { type Relationship, OpcPackage, isRelationshipType } from "../opc/package.ts";
 import {
   type XmlElement,
   attr,
@@ -11,6 +8,8 @@ import {
   parseXml,
   textContent,
 } from "../xml/parse.ts";
+import { parseOoxmlNumber, parseOoxmlOnOff } from "../xml/datatypes.ts";
+import { preprocessMce } from "../xml/mce.ts";
 
 export interface SlideSize {
   cx: number;
@@ -45,13 +44,7 @@ export interface Placeholder {
   idx?: number;
 }
 
-export type ElementKind =
-  | "shape"
-  | "picture"
-  | "table"
-  | "group"
-  | "connector"
-  | "graphicFrame";
+export type ElementKind = "shape" | "picture" | "table" | "group" | "connector" | "graphicFrame";
 
 export interface SlideElement {
   id: string;
@@ -83,20 +76,14 @@ export interface Slide {
   /** Package part name (e.g. "ppt/slides/slide1.xml"). */
   part: string;
   elements: SlideElement[];
+  /** True when the slide root has `show="0"` / `show="false"`. */
+  hidden: boolean;
 }
 
-const ELEMENT_LOCALS = new Set([
-  "sp",
-  "pic",
-  "graphicFrame",
-  "grpSp",
-  "cxnSp",
-]);
+const ELEMENT_LOCALS = new Set(["sp", "pic", "graphicFrame", "grpSp", "cxnSp"]);
 
 function num(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
+  return parseOoxmlNumber(value);
 }
 
 function parseTransform(xfrm: XmlElement | undefined): Transform | undefined {
@@ -149,10 +136,7 @@ interface NonVisualInfo {
   placeholder?: Placeholder;
 }
 
-function parseNonVisual(
-  container: XmlElement | undefined,
-  containerLocal: string,
-): NonVisualInfo {
+function parseNonVisual(container: XmlElement | undefined, containerLocal: string): NonVisualInfo {
   const nv = childNamed(container, containerLocal);
   const cNvPr = childNamed(nv, "cNvPr");
   return {
@@ -358,20 +342,16 @@ export class Presentation {
           : await OpcPackage.fromBlob(input);
 
     const rootRels = await pkg.rels("");
-    const officeRel = rootRels.find((rel) => rel.type.endsWith("/officeDocument"));
+    const officeRel = rootRels.find((rel) => isRelationshipType(rel.type, "officeDocument"));
     if (!officeRel) {
       throw new Error("Not a PresentationML package: missing officeDocument relationship");
     }
-    const presentationPart = pkg.resolveTarget(
-      "",
-      officeRel.target,
-      officeRel.targetMode,
-    );
+    const presentationPart = pkg.resolveTarget("", officeRel.target, officeRel.targetMode);
     if (!presentationPart) {
       throw new Error(`Invalid officeDocument target: ${officeRel.target}`);
     }
 
-    const root = parseXml(await pkg.text(presentationPart));
+    const root = preprocessMce(parseXml(await pkg.text(presentationPart)));
     const sldSz = childNamed(root, "sldSz");
     const slideSize: SlideSize = {
       cx: num(attr(sldSz, "cx")) ?? 12192000,
@@ -436,7 +416,9 @@ export class Presentation {
   }
 
   private async parseSlide(index: number, part: string): Promise<Slide> {
-    const root = parseXml(await this.pkg.text(part));
+    const root = preprocessMce(parseXml(await this.pkg.text(part)));
+    const show = parseOoxmlOnOff(attr(root, "show"));
+    const hidden = show === false;
     const spTree = childNamed(childNamed(root, "cSld"), "spTree");
     const elements: SlideElement[] = [];
     if (spTree) {
@@ -449,7 +431,7 @@ export class Presentation {
         if (parsed) elements.push(parsed);
       }
     }
-    return { index, part, elements };
+    return { index, part, elements, hidden };
   }
 }
 
